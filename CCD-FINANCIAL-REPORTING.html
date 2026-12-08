@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>/* v3.4.1: remember what kind of sign-in link opened this page, before supabase-js reads and clears it */ try { window.__ccdAuthLinkType = ((location.hash || "").match(/[#&]type=(invite|recovery)(&|$)/) || [])[1] || null; } catch (e) { window.__ccdAuthLinkType = null; }</script><!-- v1.8.24: copied from Command Center v3.4.1 -->
-<title>CCD Financial Intelligence v1.8.30</title>
+<title>CCD Financial Intelligence v1.8.31</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -582,7 +582,7 @@ body {
 
   <!-- TOP BAR -->
   <div class="topbar">
-    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.30</span></div>
+    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.31</span></div>
     <div class="topbar-divider"></div>
 
     <!-- Date pills -->
@@ -671,7 +671,7 @@ body {
       <span class="sidebar-label">Financial</span>
 
       <button class="nav-item" data-page="wayfairrecon" onclick="navTo('wayfairrecon')">
-        <span class="nav-icon">≋</span> Wayfair Recon
+        <span class="nav-icon">≋</span> Wayfair Payments (by PO)
       </button>
       <button class="nav-item" data-page="wfponotes" onclick="navTo('wfponotes')">
         <span class="nav-icon">✎</span> Wayfair PO Notes
@@ -680,7 +680,7 @@ body {
         <span class="nav-icon">⏱</span> Wayfair Aging
       </button>
       <button class="nav-item" data-page="recon" onclick="navTo('recon')">
-        <span class="nav-icon">⇄</span> Reconciliation
+        <span class="nav-icon">⇄</span> Month-end Reconciliation
       </button>
       <button class="nav-item" data-page="pnl" onclick="navTo('pnl')">
         <span class="nav-icon">◪</span> P&amp;L
@@ -1101,8 +1101,9 @@ body {
       <section class="page-section" id="page-wayfairrecon">
         <div class="page-header">
           <div>
-            <div class="page-title">Wayfair Reconciliation</div>
-            <div class="page-subtitle">Remittance payments vs expected revenue</div>
+            <div class="page-title">Wayfair Payments (by PO)</div>
+            <div class="page-subtitle">Remittance payments vs expected revenue · Matched / Pending is the status from Month-end Reconciliation</div>
+            <div class="page-subtitle" id="wfrCrossLink">Month-end view: <a href="#recon" onclick="navTo('recon');return false;" style="color:var(--gold2);text-decoration:underline;">Month-end Reconciliation</a></div>
           </div>
           <div class="export-btns">
             <button class="btn-export" onclick="exportWayfairReconExcel()">↓ Excel</button>
@@ -1190,8 +1191,9 @@ body {
       <section class="page-section" id="page-recon">
         <div class="page-header">
           <div>
-            <div class="page-title">Reconciliation</div>
+            <div class="page-title">Month-end Reconciliation</div>
             <div class="page-subtitle">Etsy statements and Wayfair remittances against the sales records</div>
+            <div class="page-subtitle" id="recCrossLink">PO-by-PO view: <a href="#wayfairrecon" onclick="navTo('wayfairrecon');return false;" style="color:var(--gold2);text-decoration:underline;">Wayfair Payments (by PO)</a></div>
           </div>
           <div class="export-btns">
             <button class="btn-export" onclick="exportReconExcel()">↓ Excel</button>
@@ -1879,7 +1881,11 @@ body {
 //   with the count of stopped clocks beside them; a stopped clock is its own state with its reason, never SAFE. Orders sold and
 //   not shipped after 3 days are counted. The footer foots the scope to the year. Read-only, no pop-ups, nothing kept in the browser.
 //   Also: the PO Notes hint now says "No note" after a note is cleared (it kept saying "Has a note").
-const FR_VERSION = 'v1.8.30';   // S154: Wayfair Aging (v1.8.29 before it)
+// v1.8.31 (S154, QB/FR notes 259 §4 and 260): "Wayfair Recon" is now "Wayfair Payments (by PO)" and "Reconciliation" is now
+//   "Month-end Reconciliation", each with a link to the other. Wayfair Payments' Matched / Pending column, its Unreconciled tab,
+//   its counts and its Excel column read v_recon_wayfair_order.recon_status (MATCH or EXPLAINED = matched) instead of the stored
+//   wayfair_remittance_lines.reconciled flag, which is left in the table and not written. Read-only; no database change.
+const FR_VERSION = 'v1.8.31';   // S154: Wayfair Payments reads the month-end status; page renames (v1.8.30 before it)
 const FR_DEAD_DAYS = 365;
 const FR_VERSION_KEY = 'financial';
 
@@ -4880,6 +4886,8 @@ function setWayfairReconView(v) {
   renderWayfairReconTable();
 }
 
+// v1.8.31: a remittance line is matched when its PO's Month-end Reconciliation status is MATCH or EXPLAINED.
+function wfrMatched(l) { return !!l && (l.recon_status === 'MATCH' || l.recon_status === 'EXPLAINED'); }
 async function loadWayfairReconReport() {
   const remittances = await sbFetchAll(() => sbClient.from('wayfair_remittances')
     .select('*').order('remittance_date', { ascending:false }));
@@ -4887,6 +4895,16 @@ async function loadWayfairReconReport() {
     .select('*').order('invoice_date', { ascending:false }));
   const charges = await sbFetchAll(() => sbClient.from('wayfair_vendor_charges')
     .select('*').order('invoice_date', { ascending:false }));
+
+  // v1.8.31: Matched / Pending comes from v_recon_wayfair_order.recon_status (the Month-end Reconciliation status), not the stored
+  // wayfair_remittance_lines.reconciled flag, so the two pages cannot disagree. MATCH and EXPLAINED count as matched; OPEN,
+  // WAITING or no status is pending. If the status cannot be read, nothing is shown as matched and the page says so.
+  let wfrStatusError = '';
+  try {
+    const st = await sbFetchAll(() => sbClient.from('v_recon_wayfair_order').select('po,recon_status').order('po', { ascending:true }));
+    const byPo = {}; (st||[]).forEach(r => { byPo[r.po] = r.recon_status; });
+    (lines||[]).forEach(l => { l.recon_status = byPo[l.po_number] || null; });
+  } catch (e) { wfrStatusError = (e && e.message) || String(e); (lines||[]).forEach(l => { l.recon_status = null; }); }
 
   // Cross-reference with sales_history for expected revenue
   const poNumbers = (lines||[]).filter(l=>l.po_number).map(l => 'WF-'+l.po_number);
@@ -4911,17 +4929,17 @@ async function loadWayfairReconReport() {
   const totalDamages = (lines||[]).reduce((s,l) => s + Math.abs(parseFloat(l.damages_defects_amt)||0), 0);
   const totalEarlyPay = (lines||[]).reduce((s,l) => s + Math.abs(parseFloat(l.early_pay_discount)||0), 0);
   const totalCharges = (charges||[]).reduce((s,c) => s + Math.abs(parseFloat(c.amount)||0), 0);
-  const reconciledCount = (lines||[]).filter(l => l.reconciled).length;
-  const unreconciledCount = (lines||[]).filter(l => !l.reconciled).length;
+  const reconciledCount = (lines||[]).filter(wfrMatched).length;
+  const unreconciledCount = (lines||[]).filter(l => !wfrMatched(l)).length;
 
   wayfairReconData = {
     remittances: remittances||[], lines: lines||[], charges: charges||[], salesMap,
     totalPaid, totalProduct, totalDamages, totalEarlyPay, totalCharges,
-    reconciledCount, unreconciledCount
+    reconciledCount, unreconciledCount, wfrStatusError
   };
 
   const kpiEl = document.getElementById('wayfairReconKpis');
-  kpiEl.innerHTML = `
+  kpiEl.innerHTML = (wfrStatusError ? `<div class="kpi-card" style="border-color:var(--red);"><div class="kpi-label">Status not read</div><div class="kpi-value" style="font-size:12px;">Month-end status could not be read, so every line shows Pending: ${String(wfrStatusError).replace(/[<>&]/g, '')}</div></div>` : '') + `
     <div class="kpi-card"><div class="kpi-label">Total Paid</div><div class="kpi-value">${$$(totalPaid)}</div></div>
     <div class="kpi-card"><div class="kpi-label">Product Revenue</div><div class="kpi-value">${$$(totalProduct)}</div></div>
     <div class="kpi-card"><div class="kpi-label">Damages</div><div class="kpi-value val-neg">${$$(totalDamages)}</div></div>
@@ -4980,7 +4998,7 @@ function renderWayfairReconTable() {
           <td class="text-right val-neg">${parseFloat(l.damages_defects_amt||0) !== 0 ? $$(Math.abs(l.damages_defects_amt)) : '—'}</td>
           <td class="text-right val-dim">${parseFloat(l.early_pay_discount||0) !== 0 ? $$(Math.abs(l.early_pay_discount)) : '—'}</td>
           <td class="text-right val-gold">${$$(l.payment_amount)}</td>
-          <td>${l.reconciled ? '<span style="color:var(--green);font-size:11px;font-weight:600;">✓ Matched</span>' : '<span style="color:var(--gold);font-size:11px;">Pending</span>'}</td>
+          <td title="Month-end Reconciliation status: ${l.recon_status || 'none'}">${wfrMatched(l) ? '<span style="color:var(--green);font-size:11px;font-weight:600;">✓ Matched</span>' : '<span style="color:var(--gold);font-size:11px;">Pending</span>'}</td>
           <td class="text-right">${expected != null ? $$(expected) : '<span class="val-dim">—</span>'}</td>
           <td class="text-right ${diffCls}">${diff != null ? (diff >= 0 ? '+' : '') + diff.toFixed(2) : '—'}</td>
         </tr>`;
@@ -5019,7 +5037,7 @@ function renderWayfairReconTable() {
     </table></div>`;
   }
   else if (wayfairReconView === 'unreconciled') {
-    const unr = d.lines.filter(l => !l.reconciled);
+    const unr = d.lines.filter(l => !wfrMatched(l));
     if (!unr.length) { wrap.innerHTML = '<div class="empty-state"><div class="empty-icon">✓</div><div class="empty-msg">All order lines are reconciled</div></div>'; return; }
     wrap.innerHTML = `<div class="data-table-wrap"><table class="data-table">
       <thead><tr><th>PO #</th><th>Date</th><th class="text-right">Product Amt</th><th class="text-right">Payment</th><th>Notes</th></tr></thead>
@@ -5180,7 +5198,7 @@ function exportReconExcel() {
     .concat(rcData.mon.map(r => [r.channel, String(r.period_month).slice(0, 7), r.orders, r.fr_revenue, r.document_amount, r.difference, r.amount_rounding, r.amount_explained, r.amount_decided, r.amount_waiting, r.amount_no_document, r.unexplained, r.month_status]))), 'Months');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Channel', 'Month', 'Order', 'What it is', 'FR', 'Document', 'Difference', 'Status', 'Why', 'Decision']]
     .concat(rcData.exc.map(r => [r.channel, String(r.month || '').slice(0, 7), r.ref, RC_CLASS_WORDS[r.recon_class] || r.recon_class, r.fr_amount, r.doc, r.difference, r.recon_status, rcWhy(r), r.decision || '']))), 'Exceptions');
-  XLSX.writeFile(wb, 'CCD-Reconciliation-' + new Date().toISOString().slice(0, 10) + '.xlsx');
+  XLSX.writeFile(wb, 'CCD-Month-end-Reconciliation-' + new Date().toISOString().slice(0, 10) + '.xlsx');
 }
 
 // ── v1.8.20 (S135, Paul 11-10): Year over Year — this year against the three before it, from the sales records ──
@@ -7979,7 +7997,7 @@ function exportWayfairReconExcel() {
 
   // Lines
   const lineHeaders = ['PO #','Date','Product Amt','Damages','Early Pay','Payment','Reconciled'];
-  const lineRows = d.lines.map(l => [l.po_number, l.invoice_date?.substring(0,10), l.product_amount, l.damages_defects_amt, l.early_pay_discount, l.payment_amount, l.reconciled?'Yes':'No']);
+  const lineRows = d.lines.map(l => [l.po_number, l.invoice_date?.substring(0,10), l.product_amount, l.damages_defects_amt, l.early_pay_discount, l.payment_amount, wfrMatched(l)?'Yes':'No']);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([lineHeaders,...lineRows]), 'Order Lines');
 
   // Charges
@@ -7988,7 +8006,7 @@ function exportWayfairReconExcel() {
     const chgRows = d.charges.map(c => [c.program_type, c.invoice_date?.substring(0,10), c.invoice_number, c.amount, c.description]);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([chgHeaders,...chgRows]), 'Vendor Charges');
   }
-  XLSX.writeFile(wb, `CCD_Wayfair_Reconciliation.xlsx`);
+  XLSX.writeFile(wb, `CCD_Wayfair_Payments_by_PO.xlsx`);
 }
 
 async function exportPnlExcel() {
