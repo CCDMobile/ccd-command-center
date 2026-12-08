@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>/* v3.4.1: remember what kind of sign-in link opened this page, before supabase-js reads and clears it */ try { window.__ccdAuthLinkType = ((location.hash || "").match(/[#&]type=(invite|recovery)(&|$)/) || [])[1] || null; } catch (e) { window.__ccdAuthLinkType = null; }</script><!-- v1.8.24: copied from Command Center v3.4.1 -->
-<title>CCD Financial Intelligence v1.8.31</title>
+<title>CCD Financial Intelligence v1.8.32</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -582,7 +582,7 @@ body {
 
   <!-- TOP BAR -->
   <div class="topbar">
-    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.31</span></div>
+    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.32</span></div>
     <div class="topbar-divider"></div>
 
     <!-- Date pills -->
@@ -1885,7 +1885,9 @@ body {
 //   "Month-end Reconciliation", each with a link to the other. Wayfair Payments' Matched / Pending column, its Unreconciled tab,
 //   its counts and its Excel column read v_recon_wayfair_order.recon_status (MATCH or EXPLAINED = matched) instead of the stored
 //   wayfair_remittance_lines.reconciled flag, which is left in the table and not written. Read-only; no database change.
-const FR_VERSION = 'v1.8.31';   // S154: Wayfair Payments reads the month-end status; page renames (v1.8.30 before it)
+// v1.8.32 (S154, QB/FR 261): the Overview alert "Unreconciled Wayfair payments pending" reads the same month-end status. FR no
+//   longer reads wayfair_remittance_lines.reconciled anywhere.
+const FR_VERSION = 'v1.8.32';   // S154: the Overview alert reads the month-end status (v1.8.31 before it)
 const FR_DEAD_DAYS = 365;
 const FR_VERSION_KEY = 'financial';
 
@@ -3214,9 +3216,10 @@ async function buildAlerts(from, to) {
     .lt('net_profit', 0);
   if (negToday?.length) alerts.push({ type:'warn', icon:'⚠', text: `${negToday.length} negative-margin sale${negToday.length>1?'s':''} today` });
 
-  // Unreconciled Wayfair (sales with no remittance match)
-  const { data: unrecon } = await sbClient.from('wayfair_remittance_lines')
-    .select('id').eq('reconciled', false).limit(1);
+  // Unreconciled Wayfair: v1.8.32 — any remittance PO not MATCH or EXPLAINED in v_recon_wayfair_order (the status Wayfair Payments
+  // (by PO) and Month-end Reconciliation show), not the stored wayfair_remittance_lines.reconciled flag.
+  const { data: unrecon } = await sbClient.from('v_recon_wayfair_order')
+    .select('po').gt('doc_lines', 0).or('recon_status.is.null,recon_status.not.in.(MATCH,EXPLAINED)').limit(1);
   if (unrecon?.length) alerts.push({ type:'info', icon:'≋', text: 'Unreconciled Wayfair payments pending' });
 
   // Sales with no fee data (backfill gaps)

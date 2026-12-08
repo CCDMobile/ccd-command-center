@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <script>/* v3.4.1: remember what kind of sign-in link opened this page, before supabase-js reads and clears it */ try { window.__ccdAuthLinkType = ((location.hash || "").match(/[#&]type=(invite|recovery)(&|$)/) || [])[1] || null; } catch (e) { window.__ccdAuthLinkType = null; }</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CCD Command Center v3.4.6</title>
+<title>CCD Command Center v3.4.7</title>
+<!-- v3.4.7 (S154, 2026-12-08): Data Health → Unreconciled WF Payments counts the Wayfair remittance lines whose PO is not MATCH or EXPLAINED in v_recon_wayfair_order (the month-end status FR shows), instead of the stored reconciled flag. Nothing else changed. -->
 <!-- v3.4.6 (S150, 2026-11-22): STEP 2 — the CCD key out of the browser. Reads no settings.api_keys, seeds no ccdApiKey, wipes ccdApiKey / ccd_api_key / etsyApiKey from this browser at every load, the health ping sends no key, the API Key box is gone from Settings. Save Settings MERGES into settings.proxy_urls (only the proxy boxes typed and changed; never api_key) instead of replacing the row (S150 F-1). The Sync Hub tile is removed (Sync Hub is off the site). -->
 <!-- v3.4.5 (S147, 2026-11-21): the health check's ping sends NO key to a Supabase function proxy (the key in the address was written into Supabase's function log on every load; ping needs no key). An Apps Script address is pinged as before. -->
 <!-- v3.4.4 (S142 CG-01): the connection test before sign-in counts items by ONE column (sku) — the signed-out key may no longer read whole item rows, so select('*') was refused and the page fell back to the setup screen. -->
@@ -897,7 +898,7 @@ body::before {
         <div class="brand">
             <div class="brand-icon">✦</div>
             Country Charm Decor
-            <span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);font-style:normal;letter-spacing:0;">v3.4.6</span>
+            <span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted);font-style:normal;letter-spacing:0;">v3.4.7</span>
         </div>
     </div>
 
@@ -2181,9 +2182,15 @@ async function checkDataHealth() {
 
         // Unreconciled WF payments
         try {
-            const { count: unrecon } = await sb.from('wayfair_remittance_lines')
-                .select('*', { count: 'exact', head: true })
-                .eq('reconciled', false);
+            // v3.4.7 (S154): the month-end status from v_recon_wayfair_order (MATCH or EXPLAINED = matched), not the stored
+            // wayfair_remittance_lines.reconciled flag: the same count FR's Wayfair Payments (by PO) shows as Pending.
+            // doc_lines is the number of remittance lines on the PO, so this counts lines, as before.
+            const { data: wfPend, error: wfErr } = await sb.from('v_recon_wayfair_order')
+                .select('doc_lines')
+                .gt('doc_lines', 0)
+                .or('recon_status.is.null,recon_status.not.in.(MATCH,EXPLAINED)');
+            if (wfErr) throw wfErr;
+            const unrecon = (wfPend || []).reduce((s, r) => s + (Number(r.doc_lines) || 0), 0);
             const unreconEl = document.getElementById('hUnrecon');
             unreconEl.textContent = (unrecon || 0).toLocaleString();
             unreconEl.className = 'value' + (unrecon === 0 ? ' ok' : ' warn');
