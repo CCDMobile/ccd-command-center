@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>/* v3.4.1: remember what kind of sign-in link opened this page, before supabase-js reads and clears it */ try { window.__ccdAuthLinkType = ((location.hash || "").match(/[#&]type=(invite|recovery)(&|$)/) || [])[1] || null; } catch (e) { window.__ccdAuthLinkType = null; }</script><!-- v1.8.24: copied from Command Center v3.4.1 -->
-<title>CCD Financial Intelligence v1.8.29</title>
+<title>CCD Financial Intelligence v1.8.30</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -582,7 +582,7 @@ body {
 
   <!-- TOP BAR -->
   <div class="topbar">
-    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.29</span></div>
+    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.30</span></div>
     <div class="topbar-divider"></div>
 
     <!-- Date pills -->
@@ -675,6 +675,9 @@ body {
       </button>
       <button class="nav-item" data-page="wfponotes" onclick="navTo('wfponotes')">
         <span class="nav-icon">✎</span> Wayfair PO Notes
+      </button>
+      <button class="nav-item" data-page="wfaging" onclick="navTo('wfaging')">
+        <span class="nav-icon">⏱</span> Wayfair Aging
       </button>
       <button class="nav-item" data-page="recon" onclick="navTo('recon')">
         <span class="nav-icon">⇄</span> Reconciliation
@@ -1118,6 +1121,24 @@ body {
         <div class="card">
           <div class="card-body" id="wayfairReconTableWrap"><div class="loading"><div class="spinner"></div></div></div>
         </div>
+      </section>
+
+      <!-- ─── WAYFAIR AGING (v1.8.30, QB/FR doc 26 slice 2) ─── -->
+      <section class="page-section" id="page-wfaging">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Wayfair Aging</div>
+            <div class="page-subtitle">Has Wayfair paid us yet, and can the customer still send it back? One row per PO, dates in Eastern time</div>
+          </div>
+        </div>
+        <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);" id="wagKpis"></div>
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-body" id="wagSummary"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-body" id="wagTableWrap"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+        <div id="wagFooter" style="font-size:11px;color:var(--muted);margin:0 4px 20px;"></div>
       </section>
 
       <!-- ─── WAYFAIR PO NOTES (v1.8.29, QB/FR doc 28 slice 1) ─── -->
@@ -1853,7 +1874,12 @@ body {
 //   (each writes an activity_log line; the signed-in person is recorded); reads v_wayfair_po_notes. The count of stopped clocks is on
 //   the face of the page. A note on a PO with no sale or remittance is flagged. No pop-ups (CC-1); nothing kept in the browser.
 //   (v1.8.28, the Shippo refresh on opening, was built and never uploaded: the server job ccd-shippo-transit replaced it.)
-const FR_VERSION = 'v1.8.29';   // S154: Wayfair PO Notes (v1.8.27 before it; v1.8.28 never uploaded)
+// v1.8.30 (S154, QB/FR doc 26 slice 2; database WAG-01): Financial → Wayfair Aging. Reads v_wayfair_aging only (one row per 2026
+//   Wayfair PO; states and both figures are computed in the database). Two headline figures, remittance due and return exposure,
+//   with the count of stopped clocks beside them; a stopped clock is its own state with its reason, never SAFE. Orders sold and
+//   not shipped after 3 days are counted. The footer foots the scope to the year. Read-only, no pop-ups, nothing kept in the browser.
+//   Also: the PO Notes hint now says "No note" after a note is cleared (it kept saying "Has a note").
+const FR_VERSION = 'v1.8.30';   // S154: Wayfair Aging (v1.8.29 before it)
 const FR_DEAD_DAYS = 365;
 const FR_VERSION_KEY = 'financial';
 
@@ -2158,6 +2184,7 @@ function refreshCurrentPageAsync() {
   else if (currentPage === 'inventory') return loadInventoryReport();
   else if (currentPage === 'wayfairrecon') return loadWayfairReconReport();
   else if (currentPage === 'wfponotes') return loadWayfairPoNotes();   // v1.8.29
+  else if (currentPage === 'wfaging') return loadWayfairAging();   // v1.8.30
   else if (currentPage === 'pnl')       return loadPnlReport();
   // custom: user clicks Run manually
   else if (currentPage === 'geo')        return loadGeoReport();
@@ -2221,6 +2248,7 @@ const PAGE_DEPENDS = {
   inventory:     [...LS_SALES, 'items', 'inventory_movements', 'inventory_counts', 'inventory_count_lines', 'write_offs'],
   wayfairrecon:  [...LS_SALES, 'wayfair_remittance_lines', 'wayfair_remittances', 'wayfair_vendor_charges'],
   wfponotes:     [],                             // v1.8.29: reloads on opening and after each save, never while someone is typing
+  wfaging:       [],                             // v1.8.30: read-only; reloads each time it is opened
   pnl:           [...LS_SALES, 'qb_monthly_actuals', 'qb_monthly_summary', 'wayfair_vendor_charges'],
   custom:        [],                                                                           // never auto-run
   geo:           [...LS_SALES, 'shippo_transactions'],
@@ -9033,7 +9061,7 @@ function frFeedShown(r) {
 const FR_BASIS_LABELS = {
   dashboard: 'Estimates per sale, from the sales records', sales: 'Estimates per sale, from the sales records', daily: 'Estimates per sale, from the sales records',
   channel: 'Estimates per sale; Crazy Chicks panel shows saved statements as actual', products: 'Estimates per sale, from the sales records', brands: 'Estimates per sale, from the sales records',
-  shipping: 'Estimated shipping against actual label costs', inventory: "FR's records: wholesale and landed cost", wayfairrecon: 'Wayfair remittances (actual) against the sales records', wfponotes: 'Your notes on Wayfair POs; a stopped clock is shown with its reason',
+  shipping: 'Estimated shipping against actual label costs', inventory: "FR's records: wholesale and landed cost", wayfairrecon: 'Wayfair remittances (actual) against the sales records', wfponotes: 'Your notes on Wayfair POs; a stopped clock is shown with its reason', wfaging: 'Sales records, Wayfair shipments and remittances; your PO notes and stopped clocks',
   pnl: 'Estimates per sale. Actual QuickBooks costs are in the panel below', scorecard: 'QuickBooks actuals and FR records: each card says which', datahealth: 'Checks on the sales records and items, not money', pricecomp: 'Prices held in V2 for each channel', custom: 'Estimates per sale, from the sales records', geo: 'Estimates per sale, from the sales records',
   customers: 'From the sales records', trends: 'Estimates per sale, from the sales records', scenarios: 'What-if figures built on estimates per sale',
   vendorspend: 'Actual invoices and credit memos', etsyads: 'QuickBooks actuals and estimates per sale, each labelled', monthlyincome: 'Estimates per sale, from the sales records',
@@ -9756,7 +9784,7 @@ function wpnRender() {
   const unmatched = rows.filter(r => r.po_matched === false).length;
   if (kpis) kpis.innerHTML =
     `<div class="kpi-card"><div class="kpi-label">Stopped clocks</div><div class="kpi-value" id="wpnStoppedCount">${stopped}</div><div class="kpi-delta neutral">If this grows, the report is being managed rather than read</div></div>` +
-    `<div class="kpi-card"><div class="kpi-label">POs with a note or stop</div><div class="kpi-value">${rows.length}</div><div class="kpi-delta neutral">One row per PO</div></div>` +
+    `<div class="kpi-card"><div class="kpi-label">POs with a note or stop</div><div class="kpi-value">${rows.filter(r => r.po_note || r.clock_stopped).length}</div><div class="kpi-delta neutral">One row per PO</div></div>` +
     `<div class="kpi-card"><div class="kpi-label">Not found</div><div class="kpi-value">${unmatched}</div><div class="kpi-delta neutral">No Wayfair sale or remittance with that PO: check for a typo</div></div>`;
   const dl = document.getElementById('wpnPoList');
   if (dl) dl.innerHTML = wpnData.pos.map(p => `<option value="${escapeHtml(p.po)}">${escapeHtml(String(p.date || ''))}</option>`).join('');
@@ -9780,7 +9808,7 @@ function wpnPoTyped() {
   const el = document.getElementById('wpnPo'), info = document.getElementById('wpnPoInfo');
   if (!el || !info) return;
   const po = wpnPo(el.value), r = wpnRowFor(po);
-  info.textContent = !po ? '' : !WPN_PO_RE.test(po) ? 'Use the bare PO, e.g. CS123456789' : r ? (r.clock_stopped ? 'Clock stopped: ' + (r.clock_stopped_reason || '') : 'Has a note') : 'New PO';
+  info.textContent = !po ? '' : !WPN_PO_RE.test(po) ? 'Use the bare PO, e.g. CS123456789' : r ? (r.clock_stopped ? 'Clock stopped: ' + (r.clock_stopped_reason || '') : (r.po_note ? 'Has a note' : 'No note')) : 'New PO';
 }
 function wpnEdit(po) {
   const r = wpnRowFor(po);
@@ -9818,6 +9846,104 @@ async function wpnAct(kind) {   // kind: note | stop | start
   } finally {
     wpnBusy = false; ['wpnBtnNote', 'wpnBtnStop', 'wpnBtnStart'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = false; });
   }
+}
+
+// ── WAYFAIR AGING (v1.8.30, QB/FR doc 26 slice 2; database WAG-01 v_wayfair_aging) ──────────────────────────────────────
+let wagData = null, wagSeq = 0;
+// The order states are shown in, worst first; the database decides the state (v_wayfair_aging.aging_state), the page only draws it.
+const WAG_STATES = [
+  ['NOT SHIPPED', 'var(--red)'], ['STUCK — NOT PAID', 'var(--red)'], ['WINDOW CLOSED — NOT PAID', 'var(--red)'],
+  ['REVERSED — PAID, NO RETURN DOC', 'var(--gold)'], ['AT RISK', 'var(--gold)'], ['IN TRANSIT', 'var(--blue)'],
+  ['PAID — WINDOW OPEN', 'var(--blue)'], ['PAID — DELIVERY UNCONFIRMED', 'var(--wayfair)'], ['CLOCK STOPPED', 'var(--red)'],
+  ['RETURNED', 'var(--muted)'], ['SAFE', 'var(--green)'], ['SETTINGS MISSING', 'var(--red)']];
+function wagMoney(n) { return '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function wagCents(n) { return Math.round((Number(n) || 0) * 100); }
+function wagDay(d) { return d ? escapeHtml(String(d).slice(0, 10)) : '<span style="color:var(--muted);">—</span>'; }
+function wagBadge(state) {
+  const s = WAG_STATES.find(x => x[0] === state), col = s ? s[1] : 'var(--muted)';
+  const stopped = state === 'CLOCK STOPPED';
+  return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-weight:700;font-size:11px;white-space:nowrap;color:${col};border:1px solid ${col};${stopped ? 'background:rgba(229,72,77,.15);' : ''}">${escapeHtml(state || '?')}</span>`;
+}
+async function loadWayfairAging() {
+  const wrap = document.getElementById('wagTableWrap');
+  if (!wrap) return;
+  const seq = ++wagSeq;
+  try {
+    const [aging, notes] = await Promise.all([
+      sbClient.from('v_wayfair_aging').select('*').order('order_date', { ascending: false }).limit(2000),
+      sbClient.from('v_wayfair_po_notes').select('po_number,clock_stopped,po_matched')
+    ]);
+    if (seq !== wagSeq) return;
+    if (aging.error) throw aging.error;
+    wagData = { rows: aging.data || [], notes: (notes && !notes.error && notes.data) || null };
+  } catch (e) {
+    if (seq !== wagSeq) return;
+    const msg = String((e && e.message) || e);
+    const missing = /v_wayfair_aging|does not exist|schema cache|relation/i.test(msg);
+    wrap.innerHTML = missing ? '<div class="sc-empty">The aging view is not in this database yet (WAG-01).</div>'
+                             : `<div class="sc-err">Could not read the aging view: ${escapeHtml(msg)}</div>`;
+    ['wagKpis', 'wagSummary', 'wagFooter'].forEach(id => { const x = document.getElementById(id); if (x) x.innerHTML = ''; });
+    return;
+  }
+  wagRender();
+}
+function wagRender() {
+  const wrap = document.getElementById('wagTableWrap'), kpis = document.getElementById('wagKpis');
+  const sumEl = document.getElementById('wagSummary'), foot = document.getElementById('wagFooter');
+  if (!wrap || !wagData) return;
+  const all = wagData.rows;
+  if (all.some(r => r.aging_state === 'SETTINGS MISSING')) {
+    wrap.innerHTML = '<div class="sc-err">A Wayfair aging setting is missing (wayfair_aging_start_date, wayfair_return_window_days, wayfair_stuck_days, wayfair_unshipped_days or wayfair_aging_timezone), so no state is worked out and nothing is counted.</div>';
+    if (kpis) kpis.innerHTML = ''; if (sumEl) sumEl.innerHTML = ''; if (foot) foot.innerHTML = ''; return;
+  }
+  const rows = all.filter(r => r.in_scope === true);
+  const out = all.filter(r => r.in_scope !== true);
+  const due = rows.reduce((s, r) => s + wagCents(r.remittance_due), 0) / 100;
+  const exp = rows.reduce((s, r) => s + wagCents(r.return_exposure), 0) / 100;
+  // The stopped-clock count is every stopped clock in the notes (doc 28 §5 test 5), not only those on a PO in this report.
+  const stopped = wagData.notes ? wagData.notes.filter(n => n.clock_stopped).length : rows.filter(r => r.clock_stopped).length;
+  const late = rows.filter(r => r.not_shipped_alert === true).length;
+  const asOf = (all[0] && all[0].as_of_date) || '';
+  if (kpis) kpis.innerHTML =
+    `<div class="kpi-card"><div class="kpi-label">Remittance due</div><div class="kpi-value" id="wagDue">${wagMoney(due)}</div><div class="kpi-delta neutral">What Wayfair has not paid us yet</div></div>` +
+    `<div class="kpi-card"><div class="kpi-label">Return exposure</div><div class="kpi-value" id="wagExp">${wagMoney(exp)}</div><div class="kpi-delta neutral">Delivered, return window still open</div></div>` +
+    `<div class="kpi-card"><div class="kpi-label">Stopped clocks</div><div class="kpi-value" id="wagStopped">${stopped}</div><div class="kpi-delta neutral">If this grows, the report is being managed rather than read</div></div>` +
+    `<div class="kpi-card"><div class="kpi-label">Sold, not shipped</div><div class="kpi-value" id="wagLate" style="${late ? 'color:var(--red);' : ''}">${late}</div><div class="kpi-delta neutral">More than 3 days without a label</div></div>`;
+  // Summary by state
+  const by = {};
+  rows.forEach(r => { const k = r.aging_state; (by[k] = by[k] || { n: 0, rev: 0, due: 0, exp: 0 }); by[k].n++; by[k].rev += wagCents(r.revenue); by[k].due += wagCents(r.remittance_due); by[k].exp += wagCents(r.return_exposure); });
+  const order = WAG_STATES.map(x => x[0]).filter(k => by[k]).concat(Object.keys(by).filter(k => !WAG_STATES.some(x => x[0] === k)));
+  if (sumEl) sumEl.innerHTML = !rows.length ? '<div class="sc-empty">No Wayfair PO in scope yet.</div>' :
+    '<div style="overflow-x:auto;"><table class="data-table" id="wagStateTable"><thead><tr><th>State</th><th style="text-align:right;">POs</th><th style="text-align:right;">Revenue</th><th style="text-align:right;">Remittance due</th><th style="text-align:right;">Return exposure</th></tr></thead><tbody>' +
+    order.map(k => `<tr><td>${wagBadge(k)}</td><td style="text-align:right;">${by[k].n}</td><td style="text-align:right;">${wagMoney(by[k].rev / 100)}</td><td style="text-align:right;">${wagMoney(by[k].due / 100)}</td><td style="text-align:right;">${wagMoney(by[k].exp / 100)}</td></tr>`).join('') +
+    `</tbody><tfoot><tr><td><b>In scope</b></td><td style="text-align:right;"><b>${rows.length}</b></td><td style="text-align:right;"><b>${wagMoney(rows.reduce((s, r) => s + wagCents(r.revenue), 0) / 100)}</b></td><td style="text-align:right;"><b>${wagMoney(due)}</b></td><td style="text-align:right;"><b>${wagMoney(exp)}</b></td></tr></tfoot></table></div>`;
+  // The rows, worst state first, then newest order first
+  const rank = s => { const i = WAG_STATES.findIndex(x => x[0] === s); return i < 0 ? 99 : i; };
+  const sorted = rows.slice().sort((a, b) => rank(a.aging_state) - rank(b.aging_state) || String(b.order_date).localeCompare(String(a.order_date)));
+  wrap.innerHTML = !sorted.length ? '<div class="sc-empty">No Wayfair PO in scope yet.</div>' :
+    '<div style="overflow-x:auto;"><table class="data-table" id="wagRows"><thead><tr><th>PO</th><th>State</th><th>Ordered</th><th>Label / pickup scheduled</th><th>Delivered</th><th>Window ends</th><th>Remittance</th><th style="text-align:right;">Revenue</th><th style="text-align:right;">Due</th><th style="text-align:right;">Exposure</th><th>Note</th></tr></thead><tbody>' +
+    sorted.map(r => {
+      const win = r.return_window_ends ? `${wagDay(r.return_window_ends)}<div style="font-size:10px;color:var(--muted);">${Number(r.days_to_window_end) >= 0 ? r.days_to_window_end + ' days left' : 'closed'}</div>` : wagDay(null);
+      const remit = r.remit_date ? `${wagDay(r.remit_date)}${r.remit_expected ? ' <span style="font-size:10px;color:var(--blue);">scheduled</span>' : ''}<div style="font-size:10px;color:var(--muted);">${escapeHtml(r.remit_number || '')}${r.days_delivery_to_remit != null ? ' · ' + r.days_delivery_to_remit + ' days after delivery' : ''}</div>` : '<span style="color:var(--muted);">none</span>';
+      const stop = r.clock_stopped ? `<div style="font-size:11px;color:var(--red);">⏸ ${escapeHtml(r.clock_stopped_reason || '')}</div><div style="font-size:10px;color:var(--muted);">${escapeHtml(r.clock_stopped_by || '')}</div>` : '';
+      const late = r.not_shipped_alert ? '<div style="font-size:10px;color:var(--red);">over 3 days without a label</div>' : '';
+      return `<tr data-wag-row="${escapeHtml(r.po)}"><td style="white-space:nowrap;font-weight:600;">${escapeHtml(r.po)}</td><td>${wagBadge(r.aging_state)}${late}</td>` +
+        `<td>${wagDay(r.order_date)}</td><td>${wagDay(r.label_date)}</td><td>${wagDay(r.delivered_date)}<div style="font-size:10px;color:var(--muted);">${escapeHtml(r.tracking_status || '')}</div></td>` +
+        `<td>${win}</td><td>${remit}</td><td style="text-align:right;">${wagMoney(r.revenue)}</td><td style="text-align:right;">${wagMoney(r.remittance_due)}</td><td style="text-align:right;">${wagMoney(r.return_exposure)}</td>` +
+        `<td style="max-width:320px;">${stop}<div style="white-space:pre-wrap;font-size:11px;">${escapeHtml(r.po_note || '')}</div></td></tr>`;
+    }).join('') + '</tbody></table></div>';
+  // Footer: the scope foots to the year
+  const inRev = rows.reduce((s, r) => s + wagCents(r.revenue), 0), outRev = out.reduce((s, r) => s + wagCents(r.revenue), 0);
+  const unmatched = wagData.notes ? wagData.notes.filter(n => n.po_matched === false).length : 0;
+  // doc 26 §9 #5: when carrier tracking last ran (the newest tracking check on any PO); a warning past 48 hours
+  const lastChk = all.reduce((m, r) => { const t = r.tracking_checked_at ? Date.parse(r.tracking_checked_at) : NaN; return isFinite(t) && t > m ? t : m; }, 0);
+  const stale = !lastChk || (Date.now() - lastChk) > 48 * 3600 * 1000;
+  const chkTxt = lastChk ? new Date(lastChk).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : 'never';
+  if (foot) foot.innerHTML =
+    `<div id="wagTrackFresh" style="margin-bottom:6px;${stale ? 'color:var(--red);font-weight:700;' : ''}">${stale ? '⚠ ' : ''}Carrier tracking last checked: ${escapeHtml(chkTxt)}${stale ? ' (over 48 hours ago: delivery dates may be out of date)' : ''}</div>` +
+    `As of ${escapeHtml(String(asOf))} (Eastern). In scope: ${rows.length} POs, ${wagMoney(inRev / 100)}. Before the scope date (all paid, every window closed): ${out.length} POs, ${wagMoney(outRev / 100)}. ` +
+    `<b>2026 Wayfair total: ${all.length} POs, ${wagMoney((inRev + outRev) / 100)}</b>. A PO whose every line was reversed or cancelled and that Wayfair never paid is not listed.` +
+    (unmatched ? ` <span style="color:var(--gold);">⚠ ${unmatched} PO note${unmatched === 1 ? '' : 's'} on a PO with no Wayfair sale or remittance: see Wayfair PO Notes.</span>` : '');
 }
 
 function escapeHtml(s) {
