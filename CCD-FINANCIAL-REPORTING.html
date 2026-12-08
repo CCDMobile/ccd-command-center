@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>/* v3.4.1: remember what kind of sign-in link opened this page, before supabase-js reads and clears it */ try { window.__ccdAuthLinkType = ((location.hash || "").match(/[#&]type=(invite|recovery)(&|$)/) || [])[1] || null; } catch (e) { window.__ccdAuthLinkType = null; }</script><!-- v1.8.24: copied from Command Center v3.4.1 -->
-<title>CCD Financial Intelligence v1.8.27</title>
+<title>CCD Financial Intelligence v1.8.29</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -582,7 +582,7 @@ body {
 
   <!-- TOP BAR -->
   <div class="topbar">
-    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.27</span></div>
+    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.29</span></div>
     <div class="topbar-divider"></div>
 
     <!-- Date pills -->
@@ -672,6 +672,9 @@ body {
 
       <button class="nav-item" data-page="wayfairrecon" onclick="navTo('wayfairrecon')">
         <span class="nav-icon">≋</span> Wayfair Recon
+      </button>
+      <button class="nav-item" data-page="wfponotes" onclick="navTo('wfponotes')">
+        <span class="nav-icon">✎</span> Wayfair PO Notes
       </button>
       <button class="nav-item" data-page="recon" onclick="navTo('recon')">
         <span class="nav-icon">⇄</span> Reconciliation
@@ -1114,6 +1117,37 @@ body {
 
         <div class="card">
           <div class="card-body" id="wayfairReconTableWrap"><div class="loading"><div class="spinner"></div></div></div>
+        </div>
+      </section>
+
+      <!-- ─── WAYFAIR PO NOTES (v1.8.29, QB/FR doc 28 slice 1) ─── -->
+      <section class="page-section" id="page-wfponotes">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Wayfair PO Notes</div>
+            <div class="page-subtitle">A note on any Wayfair PO, and a clock stop when a PO is settled</div>
+          </div>
+        </div>
+        <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);" id="wpnKpis"></div>
+        <div class="card" style="margin-bottom:14px;">
+          <div class="card-body">
+            <div style="display:grid;grid-template-columns:220px 1fr;gap:10px 14px;align-items:start;font-size:12px;">
+              <label for="wpnPo" style="color:var(--muted);padding-top:6px;">PO number</label>
+              <div><input id="wpnPo" list="wpnPoList" placeholder="CS123456789" autocomplete="off" style="width:200px;background:var(--bg2);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:6px 8px;font:inherit;" oninput="wpnPoTyped()"><datalist id="wpnPoList"></datalist>
+                <span id="wpnPoInfo" style="margin-left:10px;color:var(--muted);"></span></div>
+              <label for="wpnNote" style="color:var(--muted);padding-top:6px;">Note <span style="font-size:10px;">(optional, never changes a figure)</span></label>
+              <div><textarea id="wpnNote" rows="3" maxlength="4000" style="width:100%;max-width:640px;background:var(--bg2);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:6px 8px;font:inherit;"></textarea><br>
+                <button class="dr-pill" id="wpnBtnNote" onclick="wpnAct('note')">Save note</button></div>
+              <label for="wpnReason" style="color:var(--muted);padding-top:6px;">Clock <span style="font-size:10px;">(a reason is required to stop it)</span></label>
+              <div><input id="wpnReason" maxlength="500" placeholder="Why this PO is settled" style="width:100%;max-width:640px;background:var(--bg2);border:1px solid var(--border2);color:var(--text);border-radius:6px;padding:6px 8px;font:inherit;"><br>
+                <button class="dr-pill" id="wpnBtnStop" onclick="wpnAct('stop')">⏸ Stop clock</button>
+                <button class="dr-pill" id="wpnBtnStart" onclick="wpnAct('start')">▶ Restart clock</button></div>
+            </div>
+            <div id="wpnMsg" style="margin-top:10px;font-size:12px;min-height:16px;"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-body" id="wpnTableWrap"><div class="loading"><div class="spinner"></div></div></div>
         </div>
       </section>
 
@@ -1814,7 +1848,12 @@ body {
 //   SETTINGS PIN (settings.settings_pin, asked once an hour), the module copied by script from Command Center v3.4.1. FR has no
 //   sign-in screen of its own: offered / required send you to Command Center with ?return= this page. Signed in, the chip shows
 //   your name and the booth statement's "Saved by" box starts with it.
-const FR_VERSION = 'v1.8.27';   // S150: step 2 — the CCD key out of the browser (v1.8.26 before it)
+// v1.8.29 (S154, QB/FR doc 28 slice 1; database WPN-01): Financial → Wayfair PO Notes. A free-text note on any Wayfair PO, and a
+//   clock stop that needs a reason. Writes ONLY through ccd_wayfair_po_note_set / ccd_wayfair_clock_stop / ccd_wayfair_clock_start
+//   (each writes an activity_log line; the signed-in person is recorded); reads v_wayfair_po_notes. The count of stopped clocks is on
+//   the face of the page. A note on a PO with no sale or remittance is flagged. No pop-ups (CC-1); nothing kept in the browser.
+//   (v1.8.28, the Shippo refresh on opening, was built and never uploaded: the server job ccd-shippo-transit replaced it.)
+const FR_VERSION = 'v1.8.29';   // S154: Wayfair PO Notes (v1.8.27 before it; v1.8.28 never uploaded)
 const FR_DEAD_DAYS = 365;
 const FR_VERSION_KEY = 'financial';
 
@@ -2118,6 +2157,7 @@ function refreshCurrentPageAsync() {
   else if (currentPage === 'shipping')  return loadShippingReport();
   else if (currentPage === 'inventory') return loadInventoryReport();
   else if (currentPage === 'wayfairrecon') return loadWayfairReconReport();
+  else if (currentPage === 'wfponotes') return loadWayfairPoNotes();   // v1.8.29
   else if (currentPage === 'pnl')       return loadPnlReport();
   // custom: user clicks Run manually
   else if (currentPage === 'geo')        return loadGeoReport();
@@ -2180,6 +2220,7 @@ const PAGE_DEPENDS = {
   shipping:      [...LS_SALES, 'shippo_transactions'],
   inventory:     [...LS_SALES, 'items', 'inventory_movements', 'inventory_counts', 'inventory_count_lines', 'write_offs'],
   wayfairrecon:  [...LS_SALES, 'wayfair_remittance_lines', 'wayfair_remittances', 'wayfair_vendor_charges'],
+  wfponotes:     [],                             // v1.8.29: reloads on opening and after each save, never while someone is typing
   pnl:           [...LS_SALES, 'qb_monthly_actuals', 'qb_monthly_summary', 'wayfair_vendor_charges'],
   custom:        [],                                                                           // never auto-run
   geo:           [...LS_SALES, 'shippo_transactions'],
@@ -8992,7 +9033,7 @@ function frFeedShown(r) {
 const FR_BASIS_LABELS = {
   dashboard: 'Estimates per sale, from the sales records', sales: 'Estimates per sale, from the sales records', daily: 'Estimates per sale, from the sales records',
   channel: 'Estimates per sale; Crazy Chicks panel shows saved statements as actual', products: 'Estimates per sale, from the sales records', brands: 'Estimates per sale, from the sales records',
-  shipping: 'Estimated shipping against actual label costs', inventory: "FR's records: wholesale and landed cost", wayfairrecon: 'Wayfair remittances (actual) against the sales records',
+  shipping: 'Estimated shipping against actual label costs', inventory: "FR's records: wholesale and landed cost", wayfairrecon: 'Wayfair remittances (actual) against the sales records', wfponotes: 'Your notes on Wayfair POs; a stopped clock is shown with its reason',
   pnl: 'Estimates per sale. Actual QuickBooks costs are in the panel below', scorecard: 'QuickBooks actuals and FR records: each card says which', datahealth: 'Checks on the sales records and items, not money', pricecomp: 'Prices held in V2 for each channel', custom: 'Estimates per sale, from the sales records', geo: 'Estimates per sale, from the sales records',
   customers: 'From the sales records', trends: 'Estimates per sale, from the sales records', scenarios: 'What-if figures built on estimates per sale',
   vendorspend: 'Actual invoices and credit memos', etsyads: 'QuickBooks actuals and estimates per sale, each labelled', monthlyincome: 'Estimates per sale, from the sales records',
@@ -9665,6 +9706,117 @@ async function loadTmTruthAndReadout() {
         <span style="color:#f59e0b;">●</span> SHIFT = PDF(M) aligns better with V2(M+1) by ≥ $0.50 &nbsp;·&nbsp;
         spec: CCD-S44-1 §8 · S40-FINDING-05
       </div>`;
+  }
+}
+
+// ── WAYFAIR PO NOTES (v1.8.29, QB/FR doc 28 slice 1; database WPN-01) ─────────────────────────────────────
+let wpnData = null, wpnSeq = 0, wpnBusy = false;
+const WPN_PO_RE = /^[A-Z]{2}[0-9]+$/;
+function wpnPo(v) { return String(v == null ? '' : v).trim().toUpperCase().replace(/^WF-/, ''); }   // the bare PO; WF-CS… is accepted and trimmed
+function wpnWhen(t) {
+  if (!t) return '';
+  try { return new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET'; }
+  catch (e) { return String(t); }
+}
+function wpnSay(kind, text) {   // kind: ok | err | info
+  const m = document.getElementById('wpnMsg'); if (!m) return;
+  m.style.color = kind === 'err' ? 'var(--red)' : kind === 'ok' ? 'var(--green)' : 'var(--muted)';
+  m.textContent = text;
+}
+async function loadWayfairPoNotes() {
+  const wrap = document.getElementById('wpnTableWrap');
+  if (!wrap) return;
+  const seq = ++wpnSeq;
+  try {
+    const since = new Date(Date.now() - 120 * 86400000).toISOString().slice(0, 10);
+    const [notes, pos] = await Promise.all([
+      sbClient.from('v_wayfair_po_notes').select('*').order('updated_at', { ascending: false }),
+      sbClient.from('sales_history').select('order_id,sale_date').eq('sale_channel', 'wayfair').gte('sale_date', since).order('sale_date', { ascending: false }).limit(500)
+    ]);
+    if (seq !== wpnSeq) return;
+    if (notes.error) throw notes.error;
+    const seen = {}; const list = [];
+    ((pos && !pos.error && pos.data) || []).forEach(r => { const p = wpnPo(r.order_id); if (WPN_PO_RE.test(p) && !seen[p]) { seen[p] = 1; list.push({ po: p, date: r.sale_date }); } });
+    wpnData = { rows: notes.data || [], pos: list };
+  } catch (e) {
+    if (seq !== wpnSeq) return;
+    const msg = String((e && e.message) || e);
+    wrap.innerHTML = /v_wayfair_po_notes|does not exist|schema cache|relation/i.test(msg)
+      ? '<div class="sc-empty">The PO notes are not in this database yet (WPN-01).</div>'
+      : `<div class="sc-err">Could not read the PO notes: ${escapeHtml(msg)}</div>`;
+    return;
+  }
+  wpnRender();
+}
+function wpnRender() {
+  const wrap = document.getElementById('wpnTableWrap'), kpis = document.getElementById('wpnKpis');
+  if (!wrap || !wpnData) return;
+  const rows = wpnData.rows;
+  const stopped = rows.filter(r => r.clock_stopped).length;
+  const unmatched = rows.filter(r => r.po_matched === false).length;
+  if (kpis) kpis.innerHTML =
+    `<div class="kpi-card"><div class="kpi-label">Stopped clocks</div><div class="kpi-value" id="wpnStoppedCount">${stopped}</div><div class="kpi-delta neutral">If this grows, the report is being managed rather than read</div></div>` +
+    `<div class="kpi-card"><div class="kpi-label">POs with a note or stop</div><div class="kpi-value">${rows.length}</div><div class="kpi-delta neutral">One row per PO</div></div>` +
+    `<div class="kpi-card"><div class="kpi-label">Not found</div><div class="kpi-value">${unmatched}</div><div class="kpi-delta neutral">No Wayfair sale or remittance with that PO: check for a typo</div></div>`;
+  const dl = document.getElementById('wpnPoList');
+  if (dl) dl.innerHTML = wpnData.pos.map(p => `<option value="${escapeHtml(p.po)}">${escapeHtml(String(p.date || ''))}</option>`).join('');
+  if (!rows.length) { wrap.innerHTML = '<div class="sc-empty">No PO has a note or a stopped clock yet.</div>'; return; }
+  wrap.innerHTML = '<div style="overflow-x:auto;"><table class="data-table"><thead><tr><th>PO</th><th>Clock</th><th>Note</th><th>Last change</th><th></th></tr></thead><tbody>' +
+    rows.map(r => {
+      const clock = r.clock_stopped
+        ? `<span style="display:inline-block;padding:2px 8px;border-radius:10px;background:rgba(229,72,77,.15);color:var(--red);font-weight:700;font-size:11px;">CLOCK STOPPED</span>` +
+          `<div style="font-size:11px;margin-top:3px;">${escapeHtml(r.clock_stopped_reason)}</div>` +
+          `<div style="font-size:10px;color:var(--muted);">${escapeHtml(r.clock_stopped_by || '')} · ${escapeHtml(wpnWhen(r.clock_stopped_at))}</div>`
+        : '<span style="color:var(--muted);font-size:11px;">running</span>';
+      const flag = r.po_matched === false ? ' <span title="No Wayfair sale or remittance has this PO" style="color:var(--gold);font-size:11px;">⚠ not found</span>' : '';
+      return `<tr data-wpn-row="${escapeHtml(r.po_number)}"><td style="white-space:nowrap;font-weight:600;">${escapeHtml(r.po_number)}${flag}</td><td>${clock}</td>` +
+        `<td style="white-space:pre-wrap;max-width:420px;">${escapeHtml(r.po_note || '')}</td>` +
+        `<td style="font-size:11px;color:var(--muted);white-space:nowrap;">${escapeHtml(r.updated_by || '')}<br>${escapeHtml(wpnWhen(r.updated_at))}</td>` +
+        `<td><button class="dr-pill" data-po="${escapeHtml(r.po_number)}" onclick="wpnEdit(this.dataset.po)">Edit</button></td></tr>`;
+    }).join('') + '</tbody></table></div>';
+}
+function wpnRowFor(po) { return (wpnData && wpnData.rows || []).find(r => r.po_number === po) || null; }
+function wpnPoTyped() {
+  const el = document.getElementById('wpnPo'), info = document.getElementById('wpnPoInfo');
+  if (!el || !info) return;
+  const po = wpnPo(el.value), r = wpnRowFor(po);
+  info.textContent = !po ? '' : !WPN_PO_RE.test(po) ? 'Use the bare PO, e.g. CS123456789' : r ? (r.clock_stopped ? 'Clock stopped: ' + (r.clock_stopped_reason || '') : 'Has a note') : 'New PO';
+}
+function wpnEdit(po) {
+  const r = wpnRowFor(po);
+  const el = id => document.getElementById(id);
+  if (el('wpnPo')) el('wpnPo').value = po;
+  if (el('wpnNote')) el('wpnNote').value = r ? (r.po_note || '') : '';
+  if (el('wpnReason')) el('wpnReason').value = '';
+  wpnPoTyped(); wpnSay('info', 'Editing ' + po + '. Save the note, or stop / restart the clock.');
+}
+async function wpnAct(kind) {   // kind: note | stop | start
+  if (wpnBusy) return;
+  const po = wpnPo((document.getElementById('wpnPo') || {}).value);
+  const note = String((document.getElementById('wpnNote') || {}).value || '');
+  const reason = String((document.getElementById('wpnReason') || {}).value || '').trim();
+  if (!WPN_PO_RE.test(po)) { wpnSay('err', 'Enter the bare Wayfair PO number, e.g. CS123456789. Nothing was saved.'); return; }
+  if (kind === 'stop' && !reason) { wpnSay('err', 'A reason is required to stop the clock. Nothing was saved.'); return; }
+  const r = wpnRowFor(po);
+  if (kind === 'start' && !(r && r.clock_stopped)) { wpnSay('err', 'The clock on ' + po + ' is not stopped. Nothing was changed.'); return; }
+  const actor = (typeof frWho === 'function' && frWho()) || 'Financial Reporting';
+  const call = kind === 'note' ? sbClient.rpc('ccd_wayfair_po_note_set', { p_po: po, p_note: note, p_actor: actor })
+             : kind === 'stop' ? sbClient.rpc('ccd_wayfair_clock_stop', { p_po: po, p_reason: reason, p_actor: actor })
+             : sbClient.rpc('ccd_wayfair_clock_start', { p_po: po, p_actor: actor, p_reason: reason || null });
+  wpnBusy = true; ['wpnBtnNote', 'wpnBtnStop', 'wpnBtnStart'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = true; });
+  wpnSay('info', 'Saving…');
+  try {
+    const { error } = await call;
+    if (error) { wpnSay('err', 'Not saved: ' + String(error.message || error)); return; }
+    wpnSay('ok', kind === 'note' ? (note.trim() ? '✓ Note saved on ' + po : '✓ Note cleared on ' + po)
+               : kind === 'stop' ? '✓ Clock stopped on ' + po : '✓ Clock restarted on ' + po);
+    if (kind !== 'note') { const rs = document.getElementById('wpnReason'); if (rs) rs.value = ''; }
+    await loadWayfairPoNotes();
+    wpnPoTyped();
+  } catch (e) {
+    wpnSay('err', 'Not saved: ' + String((e && e.message) || e));
+  } finally {
+    wpnBusy = false; ['wpnBtnNote', 'wpnBtnStop', 'wpnBtnStart'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = false; });
   }
 }
 
