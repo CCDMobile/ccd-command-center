@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>/* v3.4.1: remember what kind of sign-in link opened this page, before supabase-js reads and clears it */ try { window.__ccdAuthLinkType = ((location.hash || "").match(/[#&]type=(invite|recovery)(&|$)/) || [])[1] || null; } catch (e) { window.__ccdAuthLinkType = null; }</script><!-- v1.8.24: copied from Command Center v3.4.1 -->
-<title>CCD Financial Intelligence v1.8.32</title>
+<title>CCD Financial Intelligence v1.8.35</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -582,7 +582,7 @@ body {
 
   <!-- TOP BAR -->
   <div class="topbar">
-    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.32</span></div>
+    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.35</span></div>
     <div class="topbar-divider"></div>
 
     <!-- Date pills -->
@@ -768,7 +768,7 @@ body {
         </div>
 
         <div class="card">
-          <div class="card-header"><div><div class="card-title">Crazy Chicks break-even</div><div class="sc-sub">on Channel Performance</div></div></div>
+          <div class="card-header"><div><div class="card-title">Crazy Chicks: booth costs and break-even</div><div class="sc-sub">on Channel Performance</div></div></div>
           <div class="card-body" id="sc-cc"><div style="font-size:12px;">Month by month, with saved statements as actual and V2's sales as the estimate. <button class="btn-export" onclick="navTo('channel')">Open Channel Performance →</button></div><div class="sc-note">Not shown here: QuickBooks cash for a month is the month before's trading, so it cannot be set against break-even.</div></div>
         </div>
 
@@ -981,7 +981,8 @@ body {
         </div>
 
         <div class="card">
-          <div class="card-header"><div class="card-title">Crazy Chicks: month against break-even</div></div>
+          <div class="card-header"><div class="card-title">Crazy Chicks: month against booth costs and break-even</div></div>
+          <style>#ccPanelWrap .data-table th, #ccPanelWrap .data-table td { white-space: normal; padding-left: 8px; padding-right: 8px; } #ccPanelWrap .data-table td:first-child { white-space: nowrap; }</style>
           <div class="card-body" id="ccPanelWrap"><div class="loading"><div class="spinner"></div></div></div>
         </div>
       </section>
@@ -1455,22 +1456,21 @@ body {
             <div class="page-subtitle" id="vendor-period-label">Purchase history &amp; cost analysis</div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
-            <select id="vendorMonthFilter" onchange="loadVendorSpend()" style="padding:6px 10px;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:6px;font-size:12px;font-family:inherit;">
-              <option value="all">All Time</option>
-            </select>
+            <button class="btn-export" id="vendorAllBtn" type="button" onclick="frVendorAllTime(!vendorAllTime)">Show all time</button>
             <button class="btn-export" onclick="exportVendorExcel()">↓ Excel</button>
           </div>
         </div>
+        <div id="vendorUndated"></div>
         <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);" id="vendorKpis"></div>
         <div class="card">
-          <div class="card-header"><div class="card-title">Spend by Vendor</div></div>
+          <div class="card-header"><div class="card-title">Wholesale ordered, by vendor</div></div>
           <div class="card-body"><div class="chart-wrap" style="height:260px;"><canvas id="vendorChart"></canvas></div></div>
         </div>
         <div class="card">
           <div class="card-body" id="vendorTableWrap"><div class="loading"><div class="spinner"></div></div></div>
         </div>
         <div class="card">
-          <div class="card-header"><div class="card-title">Vendor spend net of credit memos <span style="color:var(--muted);font-size:11px;font-weight:400;margin-left:8px;">all invoices, by the invoice's order date</span></div></div>
+          <div class="card-header"><div class="card-title">Vendor spend net of credit memos <span style="color:var(--muted);font-size:11px;font-weight:400;margin-left:8px;">always every invoice: it does not follow the dates above</span></div></div>
           <div class="card-body" id="crmWrap"><div class="loading"><div class="spinner"></div></div></div>
         </div>
       </section>
@@ -1887,7 +1887,18 @@ body {
 //   wayfair_remittance_lines.reconciled flag, which is left in the table and not written. Read-only; no database change.
 // v1.8.32 (S154, QB/FR 261): the Overview alert "Unreconciled Wayfair payments pending" reads the same month-end status. FR no
 //   longer reads wayfair_remittance_lines.reconciled anywhere.
-const FR_VERSION = 'v1.8.32';   // S154: the Overview alert reads the month-end status (v1.8.31 before it)
+// v1.8.33 (S156, QB/FR 294): Vendor Spend follows the top date bar, with "All time" one press away; invoices with no order date are
+//   counted and named on the page whenever dates are applied, never dropped in silence; its main figure says it is the ORDERED value.
+//   The channel buttons are off on that page (a purchase has no channel). It re-reads on every load, so a new invoice shows.
+//   Geographic says which sales it covers, and what share of the period's revenue that is. Read-only; no database change.
+// v1.8.34 (S156, QB/FR page audit 12-24): a loss shows its minus sign on every page ($$() drops it; anything that can be negative
+//   goes through $$n()), and Scenarios no longer paints a loss green. Channel Performance says "FR sales contribution", as Executive
+//   does, and the booth cards show their rent and what is left. Inventory leads with wholesale. The Scorecard's Books have the year
+//   to date; its Inventory asset tile, which never loaded, is gone. Year over Year splits the years by channel. Read-only; no database change.
+// v1.8.35 (S156, QB/FR 300): the Crazy Chicks panel. The old break-even covered the booth's own costs only, so it is now "Covers booth
+//   costs" (same formula); beside it, a break-even with the goods in it, at wholesale, from the last three full months of V2's sales.
+//   Contribution is "After booth costs", with Goods and "After goods" beside it. Read-only; no setting, no database change.
+const FR_VERSION = 'v1.8.35';   // S156: Crazy Chicks break-even incl. goods (v1.8.34: signs, booth rent, wholesale first, year to date v1.8.33: Vendor Spend dates; v1.8.32: the Overview alert reads the month-end status)
 const FR_DEAD_DAYS = 365;
 const FR_VERSION_KEY = 'financial';
 
@@ -2112,13 +2123,14 @@ function setPreset(p) {
   currentPreset = p;
   document.querySelectorAll('.dr-pill').forEach(el => el.classList.toggle('active', el.dataset.preset === p));
   document.getElementById('customDates').classList.toggle('visible', p === 'custom');
+  vendorAllTime = false;   // v1.8.33: picking dates means using them
   refreshCurrentPage();
 }
 
 function applyCustom() {
   customFrom = document.getElementById('dr-from').value;
   customTo   = document.getElementById('dr-to').value;
-  if (customFrom && customTo) refreshCurrentPage();
+  if (customFrom && customTo) { vendorAllTime = false; refreshCurrentPage(); }
 }
 
 function toggleCompare() {
@@ -2742,18 +2754,24 @@ async function loadScorecard() {
         const latest = data[0].period_month;
         const rows = data.filter(r => r.period_month === latest);
         const get = line => rows.find(r => r.line === line);
+        const yr = String(latest).slice(0, 4), yrRows = data.filter(r => String(r.period_month).slice(0, 4) === yr), due = +String(latest).slice(5, 7);   // v1.8.34: the year to date
+        const ytdOf = line => {
+          const rs = yrRows.filter(r => r.line === line), n = new Set(rs.map(r => r.period_month)).size; if (!n) return '';
+          const v = frR2(frSum(rs, r => r.amount));
+          return `<br>${n === due ? (due === 1 ? 'Jan' : 'Jan–' + YOY_MONTHS[due - 1]) + ' ' + yr : yr + ', ' + n + ' of ' + due + ' months loaded'}: <b class="${v < 0 ? 'val-neg' : ''}" data-ytd="${line}">${$$n(v)}</b>`;
+        };
         const tile = (label, line) => {
           const r = get(line);
           const v = r ? scN(r.amount) : null;
           return scTile(label, v == null ? '—' : $$n(v),
-            `from QuickBooks · ${scMon(latest)}${r && r.source ? ' · ' + escapeHtml(r.source) : ''}${r ? '' : ' · line not loaded'}`,
+            `from QuickBooks · ${scMon(latest)}${r && r.source ? ' · ' + escapeHtml(r.source) : ''}${r ? '' : ' · line not loaded'}${ytdOf(line)}`,
             v != null && v < 0 ? 'negative' : '');
         };
         el.innerHTML = `<div class="sc-grid">
           ${tile('Net income', 'net_income')}
           ${tile('Gross profit', 'gross_profit')}
           ${tile('Total expenses', 'total_expenses')}
-          ${tile('Inventory asset', 'inventory_asset')}
+          <!-- v1.8.34: no balance-sheet line is loaded from QuickBooks -->
         </div>`;
       }),
 
@@ -3327,7 +3345,7 @@ function renderSalesTable() {
           <td class="text-right val-dim">${parseFloat(r.discount_amount||0) > 0 ? '<span class="val-neg">-'+$$(r.discount_amount)+'</span>' : '—'}</td>
           <td class="text-right val-dim">${$$(r.total_cost)}</td>
           <td class="text-right val-dim">${$$(r.total_fees)}</td>
-          <td class="text-right ${profCls}">${$$(r.net_profit)}${adjShip != null ? `<span style="font-size:10px;color:var(--muted);display:block;">adj:${$$(adjShip)}</span>` : ''}</td>
+          <td class="text-right ${profCls}">${$$n(r.net_profit)}${adjShip != null ? `<span style="font-size:10px;color:var(--muted);display:block;">adj:${$$n(adjShip)}</span>` : ''}</td>
           <td class="text-right ${margCls}">${margin != null ? pct(margin) : '—'}</td>
         </tr>`;
       }).join('')}
@@ -3337,7 +3355,7 @@ function renderSalesTable() {
         <td colspan="6" style="padding:10px 14px;font-size:11px;color:var(--muted);">${total.toLocaleString()} sales</td>
         <td class="text-right val-gold">${$$(totRev)}</td>
         <td></td><td></td><td></td>
-        <td class="text-right ${totProf>=0?'val-pos':'val-neg'}">${$$(totProf)}</td>
+        <td class="text-right ${totProf>=0?'val-pos':'val-neg'}">${$$n(totProf)}</td>
         <td class="text-right">${pct(avgMarg)}</td>
       </tr>
     </tfoot>
@@ -3396,7 +3414,7 @@ function openDrill(r) {
 
   document.getElementById('drillBody').innerHTML = `
     <div class="drill-big">
-      <div class="val ${profCls}">${$$(r.net_profit)}</div>
+      <div class="val ${profCls}">${$$n(r.net_profit)}</div>
       <div class="lbl">Profit (sales records)${margin!=null?' · '+pct(parseFloat(margin)):''}</div>
     </div>
 
@@ -3442,8 +3460,8 @@ function openDrill(r) {
     ${r.actual_shipping_cost != null ? `
     <div class="drill-section-title">Shipping Actuals</div>
     ${dr('Actual Shipping (Shippo)', $$(r.actual_shipping_cost))}
-    ${dr('Shipping Variance', `<span class="${(parseFloat(r.ob_shipping||0)-parseFloat(r.actual_shipping_cost||0))>=0?'val-pos':'val-neg'}">${$$(parseFloat(r.ob_shipping||0)-parseFloat(r.actual_shipping_cost||0))}</span>`)}
-    ${adjProfit != null ? dr('Adjusted Profit', `<span class="${adjProfit>=0?'val-pos':'val-neg'}">${$$(adjProfit)}</span>`) : ''}
+    ${dr('Shipping Variance', `<span class="${(parseFloat(r.ob_shipping||0)-parseFloat(r.actual_shipping_cost||0))>=0?'val-pos':'val-neg'}">${$$n(parseFloat(r.ob_shipping||0)-parseFloat(r.actual_shipping_cost||0))}</span>`)}
+    ${adjProfit != null ? dr('Adjusted Profit', `<span class="${adjProfit>=0?'val-pos':'val-neg'}">${$$n(adjProfit)}</span>`) : ''}
     ${r.carrier ? dr('Carrier', r.carrier) : ''}
     ` : ''}
 
@@ -3556,7 +3574,7 @@ async function loadDailyReport() {
           <td class="text-right">${r.orders}</td>
           <td class="text-right">${r.units}</td>
           <td class="text-right val-gold">${$$(r.revenue)}</td>
-          <td class="text-right ${profCls}">${$$(r.profit)}</td>
+          <td class="text-right ${profCls}">${$$n(r.profit)}</td>
           <td class="text-right ${margCls}">${pct(margin)}</td>
           <td class="text-right val-dim">${r.shipping > 0 ? $$(r.shipping) : '—'}</td>
         </tr>`;
@@ -3582,9 +3600,10 @@ async function loadChannelReport() {
   document.getElementById('channel-period-label').textContent = periodLabel();
 
   const channels = CH_LIST;   // v1.8.11
-  const [curr, prior] = await Promise.all([
+  const [curr, prior, rentRows] = await Promise.all([
     fetchAgg(from, to, null),
-    compareMode ? fetchAgg(priorFrom, priorTo, null) : Promise.resolve([])
+    compareMode ? fetchAgg(priorFrom, priorTo, null) : Promise.resolve([]),
+    sbClient.from('fixed_expenses').select('channel,amount,start_date,end_date').eq('category', 'booth_rent').then(r => r.error ? null : (r.data || []), () => null)   // v1.8.34
   ]);
 
   // Aggregate by channel
@@ -3610,11 +3629,12 @@ async function loadChannelReport() {
         ${delta}
       </div>
       <div style="padding:12px 18px;display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-        <div><div style="font-size:10px;color:var(--muted);">Profit</div><div class="mono ${profCls}">${$$(c.profit)}</div></div>
+        <div><div style="font-size:10px;color:var(--muted);" title="Estimate per sale: before booth rent and the costs no single sale carries">FR sales contribution</div><div class="mono ${profCls}">${$$n(c.profit)}</div></div>
         <div><div style="font-size:10px;color:var(--muted);">Margin</div><div class="mono">${pct(c.margin)}</div></div>
         <div><div style="font-size:10px;color:var(--muted);">Orders</div><div class="mono">${num(c.orders)}</div></div>
         <div><div style="font-size:10px;color:var(--muted);">Units</div><div class="mono">${num(c.units)}</div></div>
         ${c.discounts > 0 ? `<div style="grid-column:span 2;"><div style="font-size:10px;color:var(--muted);">Discounts/Promos</div><div class="mono val-neg">-${$$(c.discounts)}</div></div>` : ''}
+        ${BOOTH_ORDER_CHANNELS.includes(ch) ? frBoothRentHtml(frBoothRent(rentRows, ch, from, to), c.profit) : ''}
       </div>
     </div>`;
   }).join('');
@@ -3627,6 +3647,28 @@ async function loadChannelReport() {
 
   // Fee breakdown table
   buildChannelFeeBreakdown(channels, currByCh, curr);
+}
+
+// v1.8.34 (QB/FR F2): a booth's rent for the months shown, from the rent schedule. Whole months only: with dates that start inside a
+// month the rent is stated, not taken off, because a part-month of sales against a whole month of rent would mislead.
+function frBoothRent(rows, ch, from, to) {
+  if (!rows) return { failed: true };
+  const mine = rows.filter(x => x.channel === ch), whole = from.slice(8, 10) === '01';
+  let rent = 0, months = 0;
+  for (let y = +from.slice(0, 4), m = +from.slice(5, 7); ; m === 12 ? (y++, m = 1) : m++) {
+    const k = y + '-' + String(m).padStart(2, '0'); if (k > to.slice(0, 7)) break;
+    const amt = frSum(mine.filter(x => String(x.start_date) <= frMonthEnd(k + '-01') && (!x.end_date || String(x.end_date) >= k + '-01')), x => x.amount);
+    if (amt) { rent += amt; months++; }
+  }
+  return { rent: frR2(rent), months, whole };
+}
+function frBoothRentHtml(r, contribution) {
+  const cell = (label, value, cls) => `<div data-booth-rent><div style="font-size:10px;color:var(--muted);">${label}</div><div class="mono ${cls || ''}">${value}</div></div>`;
+  if (r.failed) return cell('Booth rent', 'could not be read', 'val-dim');
+  if (!r.months) return cell('Booth rent', 'none in these months', 'val-dim');
+  if (!r.whole) return cell('Booth rent', $$(r.rent), 'val-dim') + cell('After rent', 'pick whole months', 'val-dim');
+  const left = frR2(contribution - r.rent);
+  return cell(`Booth rent (${r.months} month${r.months === 1 ? '' : 's'})`, '−' + $$(r.rent), 'val-neg') + cell('After rent', $$n(left), left < 0 ? 'val-neg' : 'val-pos');
 }
 
 async function buildChannelMonthlyChart(from, to, channels) {
@@ -3928,12 +3970,12 @@ function renderProductTable() {
         <td class="text-right val-gold">${$$(r.revenue)}</td>
         <td class="text-right val-dim">${$$(r.cost)}</td>
         <td class="text-right val-dim">${$$(r.fees)}</td>
-        <td class="text-right ${profCls}">${$$(r.profit)}</td>
+        <td class="text-right ${profCls}">${$$n(r.profit)}</td>
         <td class="text-right ${margCls}">${pct(r.margin)}</td>
         <td class="text-right">${$$(r.avgPrice)}</td>
         ${isCross ? channels.map(ch => {
           const c = r.channels[ch];
-          return `<td class="text-right" style="font-size:11px;">${c ? $$(c.profit) : '—'}</td>`;
+          return `<td class="text-right" style="font-size:11px;">${c ? $$n(c.profit) : '—'}</td>`;
         }).join('') : ''}
       </tr>`;
     }).join('')}</tbody>
@@ -3944,7 +3986,7 @@ function renderProductTable() {
       <td class="text-right val-gold">${$$(rows.reduce((s,r)=>s+r.revenue,0))}</td>
       <td class="text-right val-dim">${$$(rows.reduce((s,r)=>s+r.cost,0))}</td>
       <td class="text-right val-dim">${$$(rows.reduce((s,r)=>s+r.fees,0))}</td>
-      <td class="text-right">${$$(rows.reduce((s,r)=>s+r.profit,0))}</td>
+      <td class="text-right">${$$n(rows.reduce((s,r)=>s+r.profit,0))}</td>
       <td></td><td></td>
       ${isCross ? channels.map(()=>'<td></td>').join('') : ''}
     </tr></tfoot>
@@ -4073,7 +4115,7 @@ function renderBrandTable() {
         <td class="text-right val-gold">${$$(b.revenue)}</td>
         <td class="text-right val-dim">${$$(b.cost)}</td>
         <td class="text-right val-dim">${$$(b.fees)}</td>
-        <td class="text-right ${profCls}">${$$(b.profit)}</td>
+        <td class="text-right ${profCls}">${$$n(b.profit)}</td>
         <td class="text-right ${margCls}">${pct(b.margin)}</td>
       </tr>`;
     }).join('')}</tbody>
@@ -4084,7 +4126,7 @@ function renderBrandTable() {
       <td class="text-right val-gold">${$$(brandData.reduce((s,b)=>s+b.revenue,0))}</td>
       <td class="text-right val-dim">${$$(brandData.reduce((s,b)=>s+b.cost,0))}</td>
       <td class="text-right val-dim">${$$(brandData.reduce((s,b)=>s+b.fees,0))}</td>
-      <td class="text-right">${$$(brandData.reduce((s,b)=>s+b.profit,0))}</td>
+      <td class="text-right">${$$n(brandData.reduce((s,b)=>s+b.profit,0))}</td>
       <td></td>
     </tr></tfoot>
   </table></div>`;
@@ -4222,7 +4264,7 @@ async function loadShippingReport() {
   kpiEl.innerHTML = `
     <div class="kpi-card"><div class="kpi-label">Est. Shipping (matched)</div><div class="kpi-value">${$$(totalEstimated)}</div><div class="kpi-delta neutral">Estimated, all orders: ${$$(totalEstimatedAll)}</div></div>${/* v1.8.13 E-D3 */''}
     <div class="kpi-card"><div class="kpi-label">Actual Shipping</div><div class="kpi-value">${$$(totalActual)}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Variance</div><div class="kpi-value ${savedLost}">${$$(shippingData.variance)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Variance</div><div class="kpi-value ${savedLost}">${$$n(shippingData.variance)}</div></div>
     <div class="kpi-card"><div class="kpi-label">Reconciled / Total</div><div class="kpi-value">${reconciledCount} / ${reconciledCount+unreconciledCount}</div></div>
   `;
 
@@ -4777,6 +4819,7 @@ async function loadInventoryReport() {
       costBasis: Math.round(costBasis*100)/100,
       ccContr: (parseInt(item.crazychicks_qty)||0) > 0 ? frCcContribution(item.crazychicks_price, costBasis, todayStr) : null,   // v1.8.15: an estimate (note 74 §3)
       invValue: Math.round(invValue*100)/100,
+      wsValue: Math.round(totalQty * ws * 100)/100,   // v1.8.34
       lastSold: lastSale, daysSince, boughtOn, isDead,
       velocity30: vel.units30, velocity90: vel.units90,
       daysOfStock,
@@ -4790,6 +4833,7 @@ async function loadInventoryReport() {
   const physicalItems = inventoryData.filter(i => !i.isBundle);
   const bundleCount = inventoryData.length - physicalItems.length;
   const totalValue = physicalItems.reduce((s,i) => s+i.invValue, 0);
+  const totalWholesale = physicalItems.reduce((s,i) => s + i.totalQty * i.wholesale, 0);   // v1.8.34: the Scorecard's figure
   const totalUnits = physicalItems.reduce((s,i) => s+i.totalQty, 0);
   const deadItems = physicalItems.filter(i => i.isDead);
   const deadCount = deadItems.length;
@@ -4799,7 +4843,7 @@ async function loadInventoryReport() {
   kpiEl.innerHTML = `
     <div class="kpi-card"><div class="kpi-label">Total SKUs (in stock)</div><div class="kpi-value">${num(skuCount)}</div></div>
     <div class="kpi-card"><div class="kpi-label">Total Units</div><div class="kpi-value">${num(totalUnits)}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Inventory Value</div><div class="kpi-value">${$$(totalValue)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Inventory Value (wholesale)</div><div class="kpi-value">${$$(totalWholesale)}</div><div class="sc-note">Landed: ${$$(totalValue)}, with inbound freight and tariff</div></div>
     <div class="kpi-card"><div class="kpi-label">Dead Stock (1 yr)</div><div class="kpi-value ${deadCount>0?'val-neg':''}">${num(deadCount)}</div><div class="sc-note">${$$(deadValue)} at wholesale · not sold in a year, or bought over a year ago and never sold</div></div>
     ${bundleCount > 0 ? `<div class="kpi-card"><div class="kpi-label">Bundles (excluded)</div><div class="kpi-value" style="color:var(--dim);">${num(bundleCount)}</div></div>` : ''}
   `;
@@ -4817,10 +4861,10 @@ function renderInventoryTable() {
 
   // Apply default sort only if no column sort is active
   if (!_sortState.inv?.col) {
-    if (inventoryView === 'dead') rows.sort((a,b) => b.invValue - a.invValue);
+    if (inventoryView === 'dead') rows.sort((a,b) => b.wsValue - a.wsValue);
     else if (inventoryView === 'high') rows.sort((a,b) => b.velocity30 - a.velocity30);
     else if (inventoryView === 'low') rows.sort((a,b) => a.daysOfStock - b.daysOfStock);
-    else rows.sort((a,b) => b.invValue - a.invValue);
+    else rows.sort((a,b) => b.wsValue - a.wsValue);
   }
 
   if (!rows.length) {
@@ -4840,8 +4884,9 @@ function renderInventoryTable() {
       <th class="text-right" style="cursor:pointer;" onclick="sortTable('inv','tQty',inventoryData,renderInventoryTable)" title="TreasureMarts + Crazy Chicks. Already included in the warehouse number — not added to it.">At booths ${sArr('inv','tQty')}</th>
       <th class="text-right" style="cursor:pointer;" onclick="sortTable('inv','totalQty',inventoryData,renderInventoryTable)">Total ${sArr('inv','totalQty')}</th>
       <th class="text-right" style="cursor:pointer;" onclick="sortTable('inv','wholesale',inventoryData,renderInventoryTable)">Wholesale ${sArr('inv','wholesale')}</th>
-      <th class="text-right" style="cursor:pointer;" onclick="sortTable('inv','costBasis',inventoryData,renderInventoryTable)">Cost Basis ${sArr('inv','costBasis')}</th>
-      <th class="text-right" style="cursor:pointer;" onclick="sortTable('inv','invValue',inventoryData,renderInventoryTable)">Inv Value ${sArr('inv','invValue')}</th>
+      <th class="text-right" style="cursor:pointer;" onclick="sortTable('inv','costBasis',inventoryData,renderInventoryTable)">Landed Cost ${sArr('inv','costBasis')}</th>
+      <th class="text-right" style="cursor:pointer;" onclick="sortTable('inv','wsValue',inventoryData,renderInventoryTable)">Value (wholesale) ${sArr('inv','wsValue')}</th>
+      <th class="text-right" style="cursor:pointer;" onclick="sortTable('inv','invValue',inventoryData,renderInventoryTable)">Value (landed) ${sArr('inv','invValue')}</th>
       <th style="cursor:pointer;" onclick="sortTable('inv','daysSince',inventoryData,renderInventoryTable)">Last Sold ${sArr('inv','daysSince')}</th>
       <th class="text-right" style="cursor:pointer;" onclick="sortTable('inv','velocity30',inventoryData,renderInventoryTable)">30d Sales ${sArr('inv','velocity30')}</th>
       <th class="text-right" style="cursor:pointer;" onclick="sortTable('inv','daysOfStock',inventoryData,renderInventoryTable)">Days of Stock ${sArr('inv','daysOfStock')}</th>
@@ -4861,7 +4906,8 @@ function renderInventoryTable() {
         <td class="text-right" style="font-weight:500;">${r.totalQty}</td>
         <td class="text-right">${$$(r.wholesale)}</td>
         <td class="text-right val-dim">${$$(r.costBasis)}</td>
-        <td class="text-right val-gold">${$$(r.invValue)}</td>
+        <td class="text-right val-gold">${$$(r.wsValue)}</td>
+        <td class="text-right val-dim">${$$(r.invValue)}</td>
         <td class="${deadCls}">${r.lastSold || ('Never' + (r.boughtOn ? ` <span class="val-dim" style="font-size:10px;">· bought ${escapeHtml(r.boughtOn)}</span>` : ''))}</td>
         <td class="text-right">${r.velocity30 > 0 ? r.velocity30 : '—'}</td>
         <td class="text-right ${dosCls}">${r.daysOfStock < 9999 ? r.daysOfStock+'d' : '∞'}</td>
@@ -4874,7 +4920,8 @@ function renderInventoryTable() {
       <td class="text-right">${num(rows.filter(r=>!r.isBundle).reduce((s,r)=>s+r.tQty,0))}</td>
       <td class="text-right" style="font-weight:500;">${num(rows.filter(r=>!r.isBundle).reduce((s,r)=>s+r.totalQty,0))}</td>
       <td></td><td></td>
-      <td class="text-right val-gold">${$$(rows.filter(r=>!r.isBundle).reduce((s,r)=>s+r.invValue,0))}</td>
+      <td class="text-right val-gold">${$$(rows.filter(r=>!r.isBundle).reduce((s,r)=>s+r.totalQty*r.wholesale,0))}</td>
+      <td class="text-right val-dim">${$$(rows.filter(r=>!r.isBundle).reduce((s,r)=>s+r.invValue,0))}</td>
       <td colspan="4"></td>
     </tr></tfoot>
   </table></div>`;
@@ -5255,13 +5302,15 @@ async function loadYoyReport() {
   const agg = {}, ytdAgg = {}, mtdAgg = {};
   years.forEach(y => { agg[y] = by[y].map(rs => aggregate(rs)); ytdAgg[y] = aggregate(ytd[y]); mtdAgg[y] = aggregate(mtd[y]); });
   const firstSale = (rows || []).reduce((a, r) => (!a || String(r.sale_date) < a) ? String(r.sale_date).slice(0, 10) : a, null);
-  yoyData = { years, agg, ytdAgg, mtdAgg, dayNum: today.getDate(), curMonth: today.getMonth(), todayStr, chLabel: chDb ? (CH_LABEL[chDb] || chDb) : 'All channels', firstSale };
+  const chs = [...CH_LIST, ...new Set((rows || []).map(r => r.sale_channel).filter(c => c && !CH_LIST.includes(c)))];   // v1.8.34 (F6): each year to the same day, by channel
+  const byCh = chDb ? [] : chs.map(c => ({ ch: c, a: years.map(y => { const rs = ytd[y].filter(r => r.sale_channel === c); return rs.length ? aggregate(rs) : null; }) })).filter(x => x.a.some(Boolean));
+  yoyData = { byCh, years, agg, ytdAgg, mtdAgg, dayNum: today.getDate(), curMonth: today.getMonth(), todayStr, chLabel: chDb ? (CH_LABEL[chDb] || chDb) : 'All channels', firstSale };
   yoyRender();
 }
 function yoyRender() {
   const wrap = document.getElementById('yoyWrap');
   if (!wrap || !yoyData) return;
-  const { years, agg, ytdAgg, mtdAgg, dayNum, curMonth, todayStr, chLabel, firstSale } = yoyData;
+  const { byCh, years, agg, ytdAgg, mtdAgg, dayNum, curMonth, todayStr, chLabel, firstSale } = yoyData;
   const m = yoyMeasure, cur = years[0];
   const val = (y, i) => (y === cur && i > curMonth) ? null : agg[y][i][m];
   const series = y => {
@@ -5278,6 +5327,9 @@ function yoyRender() {
     return `<div class="kpi-card" data-yoy-year="${y}"><div class="kpi-label">${y} · to ${escapeHtml(dayLabel)}</div><div class="kpi-value" style="${y === cur ? '' : 'color:var(--dim);'}">${yoyFmt(m, v)}</div>`
       + `<div class="sc-note">${y === cur ? 'this year' : `${cur} is ${p == null ? '—' : (p >= 0 ? 'up ' : 'down ') + Math.abs(p).toFixed(1) + '%'} on ${y}`}</div></div>`;
   }).join('')}</div>`;
+  if (byCh.length) html += `<div style="overflow-x:auto;margin-top:12px;"><table class="data-table" id="yoyByCh"><thead><tr><th>By channel, to ${escapeHtml(dayLabel)}</th>${years.map(y => `<th class="text-right">${y}</th>`).join('')}<th class="text-right">${cur} vs ${cur - 1}</th></tr></thead><tbody>`
+    + byCh.map(x => `<tr><td>${escapeHtml(CH_LABEL[x.ch] || x.ch)}</td>${x.a.map((a, j) => `<td class="text-right" style="${j ? 'color:var(--dim);' : ''}">${yoyFmt(m, a ? a[m] : null)}</td>`).join('')}<td class="text-right">${yoyPctHtml(yoyPct(x.a[0] ? x.a[0][m] : null, x.a[1] ? x.a[1][m] : null))}</td></tr>`).join('')
+    + `</tbody></table><div class="sc-note" style="margin-top:6px;">The years do not all have the same channels, so compare a channel with itself. A dash means no sales on it that year to this day.</div></div>`;
   html += `<div class="card" style="margin-top:12px;"><div class="card-body"><div style="height:300px;"><canvas id="yoyChart"></canvas></div><div class="sc-note" style="margin-top:6px;">${YOY_MONTHS[curMonth]} ${cur} is to date only (to ${escapeHtml(dayLabel)})${yoyView === 'monthly' ? '; on the chart the other years show the whole month' : ''}. The table compares ${YOY_MONTHS[curMonth]} 1–${dayNum} in every year.</div></div></div>`;
   const tot = y => ({ full: agg[y].reduce((s, a, i) => s + ((y === cur && i > curMonth) ? 0 : a[m]), 0) });
   html += `<div style="overflow-x:auto;margin-top:12px;"><table class="data-table" id="yoyTable"><thead><tr><th>Month</th>${years.map(y => `<th class="text-right">${y}</th>`).join('')}<th class="text-right">${cur} vs ${cur - 1}</th></tr></thead><tbody>`
@@ -5308,19 +5360,23 @@ function yoyRender() {
 }
 function exportYoyExcel() {
   if (!yoyData || typeof XLSX === 'undefined') return;
-  const { years, agg, ytdAgg, mtdAgg, dayNum, curMonth } = yoyData, cur = years[0];
+  const { byCh, years, agg, ytdAgg, mtdAgg, dayNum, curMonth } = yoyData, cur = years[0];
   const wb = XLSX.utils.book_new();
   Object.entries(YOY_MEASURES).forEach(([k, label]) => {
     const aoa = [['Month', ...years]].concat(YOY_MONTHS.map((mn, i) => [mn, ...years.map(y => (y === cur && i > curMonth) ? null : frR2(agg[y][i][k]))]));
     aoa.push([YOY_MONTHS[curMonth] + ' 1-' + dayNum + ' (the same days)', ...years.map(y => frR2(mtdAgg[y][k]))]);
     aoa.push(['Year to date (same day)', ...years.map(y => frR2(ytdAgg[y][k]))]);
+    byCh.forEach(x => aoa.push(['  ' + (CH_LABEL[x.ch] || x.ch) + ', year to date', ...x.a.map(a => a ? frR2(a[k]) : null)]));   // v1.8.34
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), label);
   });
   XLSX.writeFile(wb, 'CCD-Year-over-Year-' + new Date().toISOString().slice(0, 10) + '.xlsx');
 }
 // The "vs Prior Year" toggle works on Executive, Channel Performance and P&L only: say so on every other page.
 const FR_COMPARE_PAGES = ['dashboard', 'channel', 'pnl'];
+const FR_NO_CHANNEL_PAGES = ['vendorspend'];   // v1.8.33: a purchase has no sales channel
 function frCompareSync() {
+  const noCh = FR_NO_CHANNEL_PAGES.includes(currentPage);
+  document.querySelectorAll('.ch-pill').forEach(p => { if (p.dataset.tip === undefined) p.dataset.tip = p.title || ''; p.disabled = noCh; p.style.opacity = noCh ? '.35' : ''; p.style.cursor = noCh ? 'not-allowed' : ''; p.title = noCh ? 'Not used on this page: a purchase has no sales channel.' : p.dataset.tip; });
   const b = document.getElementById('compareToggle');
   if (!b) return;
   const on = FR_COMPARE_PAGES.includes(currentPage);
@@ -5715,8 +5771,8 @@ function renderPnlTable(months, priorByMonth, mktByMonth, priorMktByMonth, wfCha
       ${pnlRow('Total COGS', 'cogs', 'val-neg')}
 
       <tr style="background:rgba(45,212,160,.05);"><td style="font-weight:700;color:var(--green);">Gross Profit</td>
-        ${months.map(m => `<td class="text-right val-pos" style="font-weight:600;">${$$(m.grossRevenue - m.cogs)}</td>`).join('')}
-        <td class="text-right val-pos" style="font-weight:700;border-left:2px solid var(--border2);">${$$(total.grossRevenue - total.cogs)}</td>
+        ${months.map(m => `<td class="text-right val-pos" style="font-weight:600;">${$$n(m.grossRevenue - m.cogs)}</td>`).join('')}
+        <td class="text-right val-pos" style="font-weight:700;border-left:2px solid var(--border2);">${$$n(total.grossRevenue - total.cogs)}</td>
         ${varCell(total.grossRevenue-total.cogs, priorTotal.grossRevenue-priorTotal.cogs, 'val-pos')}
       </tr>
 
@@ -5750,9 +5806,9 @@ function renderPnlTable(months, priorByMonth, mktByMonth, priorMktByMonth, wfCha
       <tr style="background:rgba(45,212,160,.08);border-top:2px solid var(--green);"><td style="font-weight:700;font-size:14px;color:var(--green);">Profit per the sales records</td>
         ${months.map(m => {
           const cls = m.netProfit >= 0 ? 'val-pos' : 'val-neg';
-          return `<td class="text-right ${cls}" style="font-weight:700;font-size:13px;">${$$(m.netProfit)}</td>`;
+          return `<td class="text-right ${cls}" style="font-weight:700;font-size:13px;">${$$n(m.netProfit)}</td>`;
         }).join('')}
-        <td class="text-right ${total.netProfit>=0?'val-pos':'val-neg'}" style="font-weight:700;font-size:14px;border-left:2px solid var(--border2);">${$$(total.netProfit)}</td>
+        <td class="text-right ${total.netProfit>=0?'val-pos':'val-neg'}" style="font-weight:700;font-size:14px;border-left:2px solid var(--border2);">${$$n(total.netProfit)}</td>
         ${varCell(total.netProfit, priorTotal.netProfit, total.netProfit>=0?'val-pos':'val-neg')}
       </tr>
       <tr><td style="color:var(--muted);font-size:11px;">Net Margin %</td>
@@ -5812,8 +5868,8 @@ function renderPnlTable(months, priorByMonth, mktByMonth, priorMktByMonth, wfCha
         ${varCell(mktTotal, pMktTotal, 'val-neg')}
       </tr>
       ${suppressOurAfter ? '' : `<tr style="background:rgba(45,212,160,.06);border-top:1px solid var(--border2);"><td style="font-weight:700;font-size:13px;color:var(--green);">Profit after Marketing</td>
-        ${months.map(m => { const v = napm(m); return `<td class="text-right ${v>=0?'val-pos':'val-neg'}" style="font-weight:600;font-size:12px;">${$$(v)}</td>`; }).join('')}
-        <td class="text-right ${napmTotal>=0?'val-pos':'val-neg'}" style="font-weight:700;font-size:13px;border-left:2px solid var(--border2);">${$$(napmTotal)}</td>
+        ${months.map(m => { const v = napm(m); return `<td class="text-right ${v>=0?'val-pos':'val-neg'}" style="font-weight:600;font-size:12px;">${$$n(v)}</td>`; }).join('')}
+        <td class="text-right ${napmTotal>=0?'val-pos':'val-neg'}" style="font-weight:700;font-size:13px;border-left:2px solid var(--border2);">${$$n(napmTotal)}</td>
         ${varCell(napmTotal, napmPriorTotal, napmTotal>=0?'val-pos':'val-neg')}
       </tr>`}`;
       })()}
@@ -5911,8 +5967,8 @@ function renderPnlTable(months, priorByMonth, mktByMonth, priorMktByMonth, wfCha
         ${varCell(wfTotal, pWfTotal, 'val-neg')}
       </tr>
       ${(wxWillRenderFromWf || svWillRenderFromWf) ? '' : `<tr style="background:rgba(45,212,160,.06);border-top:1px solid var(--border2);"><td style="font-weight:700;font-size:13px;color:var(--green);">${afterLabel}</td>
-        ${months.map(m => { const v = afterPerMonth(m); return `<td class="text-right ${v>=0?'val-pos':'val-neg'}" style="font-weight:600;font-size:12px;">${$$(v)}</td>`; }).join('')}
-        <td class="text-right ${afterTotal>=0?'val-pos':'val-neg'}" style="font-weight:700;font-size:13px;border-left:2px solid var(--border2);">${$$(afterTotal)}</td>
+        ${months.map(m => { const v = afterPerMonth(m); return `<td class="text-right ${v>=0?'val-pos':'val-neg'}" style="font-weight:600;font-size:12px;">${$$n(v)}</td>`; }).join('')}
+        <td class="text-right ${afterTotal>=0?'val-pos':'val-neg'}" style="font-weight:700;font-size:13px;border-left:2px solid var(--border2);">${$$n(afterTotal)}</td>
         ${varCell(afterTotal, afterPriorTotal, afterTotal>=0?'val-pos':'val-neg')}
       </tr>`}`;
       })()}
@@ -6040,8 +6096,8 @@ function renderPnlTable(months, priorByMonth, mktByMonth, priorMktByMonth, wfCha
         ${varCell(wxTotal, pWxTotal, 'val-neg')}
       </tr>
       ${svWillRenderFromWx ? '' : `<tr style="background:rgba(45,212,160,.06);border-top:1px solid var(--border2);"><td style="font-weight:700;font-size:13px;color:var(--green);">${afterLabel}</td>
-        ${months.map(m => { const v = afterPerMonth(m); return `<td class="text-right ${v>=0?'val-pos':'val-neg'}" style="font-weight:600;font-size:12px;">${$$(v)}</td>`; }).join('')}
-        <td class="text-right ${afterTotal>=0?'val-pos':'val-neg'}" style="font-weight:700;font-size:13px;border-left:2px solid var(--border2);">${$$(afterTotal)}</td>
+        ${months.map(m => { const v = afterPerMonth(m); return `<td class="text-right ${v>=0?'val-pos':'val-neg'}" style="font-weight:600;font-size:12px;">${$$n(v)}</td>`; }).join('')}
+        <td class="text-right ${afterTotal>=0?'val-pos':'val-neg'}" style="font-weight:700;font-size:13px;border-left:2px solid var(--border2);">${$$n(afterTotal)}</td>
         ${varCell(afterTotal, afterPriorTotal, afterTotal>=0?'val-pos':'val-neg')}
       </tr>`}`;
       })()}
@@ -6152,13 +6208,13 @@ function renderPnlTable(months, priorByMonth, mktByMonth, priorMktByMonth, wfCha
       </tr>
       <tr>
         <td style="font-weight:500;">Net Shipping Variance</td>
-        ${months.map(m => { const v = (m.obShipping||0) - (m.actualShipping||0); const c = v >= 0 ? 'val-pos' : 'val-neg'; return `<td class="text-right ${c}">${Math.abs(v) > 0.005 ? $$(v) : '—'}</td>`; }).join('')}
-        <td class="text-right ${svCls}" style="font-weight:600;border-left:2px solid var(--border2);">${$$(svTotal)}</td>
+        ${months.map(m => { const v = (m.obShipping||0) - (m.actualShipping||0); const c = v >= 0 ? 'val-pos' : 'val-neg'; return `<td class="text-right ${c}">${Math.abs(v) > 0.005 ? $$n(v) : '—'}</td>`; }).join('')}
+        <td class="text-right ${svCls}" style="font-weight:600;border-left:2px solid var(--border2);">${$$n(svTotal)}</td>
         ${varCell(svTotal, svPriorTotal, svCls)}
       </tr>
       <tr style="background:rgba(45,212,160,.06);border-top:1px solid var(--border2);"><td style="font-weight:700;font-size:13px;color:var(--green);">${afterLabel}</td>
-        ${months.map(m => { const v = afterPerMonth(m); return `<td class="text-right ${v>=0?'val-pos':'val-neg'}" style="font-weight:600;font-size:12px;">${$$(v)}</td>`; }).join('')}
-        <td class="text-right ${afterTotal>=0?'val-pos':'val-neg'}" style="font-weight:700;font-size:13px;border-left:2px solid var(--border2);">${$$(afterTotal)}</td>
+        ${months.map(m => { const v = afterPerMonth(m); return `<td class="text-right ${v>=0?'val-pos':'val-neg'}" style="font-weight:600;font-size:12px;">${$$n(v)}</td>`; }).join('')}
+        <td class="text-right ${afterTotal>=0?'val-pos':'val-neg'}" style="font-weight:700;font-size:13px;border-left:2px solid var(--border2);">${$$n(afterTotal)}</td>
         ${varCell(afterTotal, afterPriorTotal, afterTotal>=0?'val-pos':'val-neg')}
       </tr>`;
       })()}
@@ -6272,7 +6328,7 @@ async function runCustomReport() {
           <td class="text-right val-gold">${$$(r.revenue)}</td>
           <td class="text-right val-dim">${$$(r.cost)}</td>
           <td class="text-right val-dim">${$$(r.fees)}</td>
-          <td class="text-right ${profCls}">${$$(r.profit)}</td>
+          <td class="text-right ${profCls}">${$$n(r.profit)}</td>
           <td class="text-right ${margCls}">${pct(r.margin)}</td>
         </tr>`;
       }).join('')}</tbody>
@@ -6283,7 +6339,7 @@ async function runCustomReport() {
         <td class="text-right val-gold">${$$(rows.reduce((s,r)=>s+r.revenue,0))}</td>
         <td class="text-right val-dim">${$$(rows.reduce((s,r)=>s+r.cost,0))}</td>
         <td class="text-right val-dim">${$$(rows.reduce((s,r)=>s+r.fees,0))}</td>
-        <td class="text-right">${$$(rows.reduce((s,r)=>s+r.profit,0))}</td>
+        <td class="text-right">${$$n(rows.reduce((s,r)=>s+r.profit,0))}</td>
         <td></td>
       </tr></tfoot>
     </table></div>`;
@@ -6297,7 +6353,7 @@ async function runCustomReport() {
         const v = r[c];
         const isNum = typeof v === 'number' || (typeof v === 'string' && !isNaN(v) && v !== '' && v.length < 15 && parseFloat(v) == v);
         if (v == null) return '<td class="val-dim">—</td>';
-        if (isNum && Math.abs(parseFloat(v)) > 1) return `<td class="text-right">${$$(v)}</td>`;
+        if (isNum && Math.abs(parseFloat(v)) > 1) return `<td class="text-right">${$$n(v)}</td>`;
         if (typeof v === 'boolean') return `<td>${v ? '✓' : '—'}</td>`;
         const s = String(v);
         if (s.length > 10 && s.match(/^\d{4}-\d{2}/)) return `<td>${s.substring(0,10)}</td>`;
@@ -6349,12 +6405,14 @@ async function loadGeoReport() {
   })).sort((a,b) => b.revenue - a.revenue);
 
   // KPIs
+  const geoAll = (await sbFetchAll(() => { let q = shFrom().select('id,total_revenue').gte('sale_date', from).lte('sale_date', to); if (chDb) q = q.eq('sale_channel', chDb); return q; }))
+    .reduce((s, r) => s + (parseFloat(r.total_revenue) || 0), 0);   // v1.8.33: what the page covers, of the same dates and channel
   const totalRev = geoData.reduce((s,g)=>s+g.revenue,0);
   const totalShip = geoData.reduce((s,g)=>s+g.shipCost,0);
   const totalOrders = geoData.reduce((s,g)=>s+g.orders,0);
   document.getElementById('geoKpis').innerHTML = `
     <div class="kpi-card"><div class="kpi-label">States Served</div><div class="kpi-value">${geoData.length}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Shipped Revenue</div><div class="kpi-value">${$$(totalRev)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Shipped Revenue</div><div class="kpi-value">${$$(totalRev)}</div><div style="font-size:11px;color:var(--muted);" id="geoCover">${geoAll > 0 ? (totalRev / geoAll * 100).toFixed(1) + '% of ' + $$(geoAll) + ' sold in this period' : ''}</div></div>
     <div class="kpi-card"><div class="kpi-label">Total Shipping</div><div class="kpi-value">${$$(totalShip)}</div></div>
     <div class="kpi-card"><div class="kpi-label">Avg Ship/Order</div><div class="kpi-value">${$$(totalOrders>0?totalShip/totalOrders:0)}</div></div>
   `;
@@ -6404,7 +6462,7 @@ function renderGeoTable() {
       <td style="color:var(--text);font-weight:500;">${g.state}</td>
       <td class="text-right">${num(g.orders)}</td>
       <td class="text-right val-gold">${$$(g.revenue)}</td>
-      <td class="text-right ${g.profit>=0?'val-pos':'val-neg'}">${$$(g.profit)}</td>
+      <td class="text-right ${g.profit>=0?'val-pos':'val-neg'}">${$$n(g.profit)}</td>
       <td class="text-right val-dim">${$$(g.shipCost)}</td>
       <td class="text-right">${$$(g.avgShip)}</td>
       <td style="font-size:11px;color:var(--dim);">${g.topCarrier}</td>
@@ -6413,7 +6471,7 @@ function renderGeoTable() {
       <td style="padding:10px 14px;font-size:11px;color:var(--muted);">${geoData.length} states</td>
       <td class="text-right">${num(totalOrders)}</td>
       <td class="text-right val-gold">${$$(totalRev)}</td>
-      <td class="text-right">${$$(geoData.reduce((s,g)=>s+g.profit,0))}</td>
+      <td class="text-right">${$$n(geoData.reduce((s,g)=>s+g.profit,0))}</td>
       <td class="text-right val-dim">${$$(totalShip)}</td>
       <td></td><td></td>
     </tr></tfoot>
@@ -6511,7 +6569,7 @@ function renderCustomerTable() {
       <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;font-size:11px;">${c.buyer}</td>
       <td class="text-right">${c.orders}</td>
       <td class="text-right val-gold">${$$(c.revenue)}</td>
-      <td class="text-right ${c.profit>=0?'val-pos':'val-neg'}">${$$(c.profit)}</td>
+      <td class="text-right ${c.profit>=0?'val-pos':'val-neg'}">${$$n(c.profit)}</td>
       <td class="text-right">${$$(c.avgOrderValue)}</td>
       <td style="font-size:11px;color:var(--dim);">${c.channelList}</td>
       <td style="font-size:11px;">${c.firstDate||'—'}</td>
@@ -6521,7 +6579,7 @@ function renderCustomerTable() {
       <td style="padding:10px 14px;font-size:11px;color:var(--muted);">${rows.length} customers</td>
       <td class="text-right">${num(rows.reduce((s,c)=>s+c.orders,0))}</td>
       <td class="text-right val-gold">${$$(rows.reduce((s,c)=>s+c.revenue,0))}</td>
-      <td class="text-right">${$$(rows.reduce((s,c)=>s+c.profit,0))}</td>
+      <td class="text-right">${$$n(rows.reduce((s,c)=>s+c.profit,0))}</td>
       <td></td><td></td><td></td><td></td>
     </tr></tfoot>
   </table></div>${rows.length>200?'<div style="font-size:11px;color:var(--muted);margin-top:6px;">Showing 200 of '+rows.length+'</div>':''}`;
@@ -6655,7 +6713,7 @@ async function loadTrendsReport() {
         <td class="text-right">${num(r.orders)}</td>
         <td class="text-right">${num(r.units)}</td>
         <td class="text-right val-gold">${$$(r.revenue)}</td>
-        <td class="text-right ${r.profit>=0?'val-pos':'val-neg'}">${$$(r.profit)}</td>
+        <td class="text-right ${r.profit>=0?'val-pos':'val-neg'}">${$$n(r.profit)}</td>
         <td class="text-right">${pct(r.margin)}</td>
         <td class="text-right ${momCls}">${momChg!=null?(momChg>=0?'+':'')+momChg.toFixed(1)+'%':'—'}</td>
       </tr>`;
@@ -7284,13 +7342,13 @@ async function runInventoryScenario() {
         <td class="text-right">${$$(r.avgSell)}</td>
         <td class="text-right val-neg">${$$(r.investment)}</td>
         <td class="text-right val-gold">${$$(r.projectedRevenue)}</td>
-        <td class="text-right val-pos">${$$(r.projectedProfit)}</td>
+        <td class="text-right ${r.projectedProfit>=0?'val-pos':'val-neg'}">${$$n(r.projectedProfit)}</td>
       </tr>`).join('')}</tbody>
       <tfoot><tr style="background:var(--bg3);">
         <td colspan="5" style="padding:10px 14px;font-size:11px;color:var(--muted);">Totals</td>
         <td class="text-right val-neg">${$$(totalInvestment)}</td>
         <td class="text-right val-gold">${$$(totalProjRev)}</td>
-        <td class="text-right val-pos">${$$(totalProjProfit)}</td>
+        <td class="text-right ${totalProjProfit>=0?'val-pos':'val-neg'}">${$$n(totalProjProfit)}</td>
       </tr></tfoot>
     </table></div>
 
@@ -7304,24 +7362,33 @@ async function runInventoryScenario() {
         <td class="text-right">${d.qty}</td>
         <td class="text-right val-dim">${$$(d.costBasis)}</td>
         <td class="text-right val-gold">${$$(d.markdownRevenue)}</td>
-        <td class="text-right ${d.recovery>=0?'val-pos':'val-neg'}">${$$(d.recovery)}</td>
+        <td class="text-right ${d.recovery>=0?'val-pos':'val-neg'}">${$$n(d.recovery)}</td>
       </tr>`).join('')}</tbody>
       <tfoot><tr style="background:var(--bg3);">
         <td colspan="3" style="padding:10px 14px;font-size:11px;color:var(--muted);">${deadItems.length} dead items (showing ${Math.min(30,deadItems.length)})</td>
         <td class="text-right val-dim">${$$(totalDeadCost)}</td>
         <td class="text-right val-gold">${$$(totalMarkdownRev)}</td>
-        <td class="text-right ${totalMarkdownRev-totalDeadCost>=0?'val-pos':'val-neg'}">${$$(totalMarkdownRev-totalDeadCost)}</td>
+        <td class="text-right ${totalMarkdownRev-totalDeadCost>=0?'val-pos':'val-neg'}">${$$n(totalMarkdownRev-totalDeadCost)}</td>
       </tr></tfoot>
     </table></div>` : '<div style="font-size:11px;color:var(--green);margin-top:16px;">No dead stock items found.</div>'}`;
 }
 
 // ── VENDOR SPEND ─────────────────────────────────────────────────────────
-let vendorRawInvoices = null; // cached for filtering
+let vendorRawInvoices = null;
 let vendorItemBrands = {};   // item_id → brand_name lookup
+let vendorAllTime = false, vendorSeq = 0, vendorPeriod = { label: '', undated: 0, undatedValue: 0 };   // v1.8.33
+function frVendorAllTime(on) { vendorAllTime = !!on; return loadVendorSpend(); }
+function frVendorDay(d) { return new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
+// The invoices a period holds, by order date. One with no order date is in no period: it is counted apart, never dropped in silence.
+function frVendorPick(all, range) {
+  if (!range) return { shown: all, undated: [] };
+  const day = i => String(i.order_date || '').slice(0, 10);
+  return { shown: all.filter(i => day(i) && day(i) >= range.from && day(i) <= range.to), undated: all.filter(i => !day(i)) };
+}
 
 async function loadVendorSpend() {
-  // Load raw data once, then filter
-  if (!vendorRawInvoices) {
+  const seq = ++vendorSeq, wantAll = vendorAllTime, range = wantAll ? null : getRange();
+  {   // v1.8.33: read again on every load (it was kept from the first visit, so a new invoice never showed)
     const invoices = await sbFetchAll(() => sbClient.from('invoices')
       .select('id,vendor,invoice_number,order_date')
       .order('order_date', { ascending:false }));
@@ -7331,10 +7398,11 @@ async function loadVendorSpend() {
 
     // Build item_id → brand_name + cost data lookup for vendor resolution
     const itemIds = [...new Set((lineItems||[]).map(li => li.item_id).filter(Boolean))];
-    if (itemIds.length > 0) {
-      const { data: itemRows } = await sbClient.from('items')
+    for (let i = 0; i < itemIds.length; i += 300) {   // v1.8.33: in parts, because one read stops at 1,000 rows
+      const { data: itemRows, error: itemErr } = await sbClient.from('items')
         .select('id,brand_name,vendor,ib_shipping,tariff,wholesale_price')
-        .in('id', itemIds);
+        .in('id', itemIds.slice(i, i + 300));
+      if (itemErr) throw itemErr;
       (itemRows||[]).forEach(r => {
         vendorItemBrands[r.id] = {
           name: r.vendor || r.brand_name || null,
@@ -7352,6 +7420,7 @@ async function loadVendorSpend() {
       invoiceItems[li.invoice_id].push(li);
     });
 
+    if (seq !== vendorSeq) return;   // other dates were picked while this was reading
     vendorRawInvoices = (invoices||[]).map(inv => {
       const items = invoiceItems[inv.id] || [];
       // Compute spend from line items (header total_invoice_amount is usually NULL)
@@ -7379,27 +7448,16 @@ async function loadVendorSpend() {
       }
       return { ...inv, vendor: vendor || 'Unknown', items, lineSpend, ibTotal, tariffTotal };
     });
-
-    // Build month filter dropdown
-    buildVendorMonthFilter();
   }
 
-  // Apply date filter
-  const filterVal = document.getElementById('vendorMonthFilter')?.value || 'all';
-  let filtered = vendorRawInvoices;
-  let periodLabel = 'All Time';
-
-  if (filterVal !== 'all') {
-    const [fy, fm] = filterVal.split('-');
-    filtered = vendorRawInvoices.filter(inv => {
-      const d = inv.order_date?.substring(0,7);
-      return d === filterVal;
-    });
-    const monthNames = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    periodLabel = `${monthNames[parseInt(fm)]} ${fy}`;
-  }
-
-  document.getElementById('vendor-period-label').textContent = periodLabel + ' — Purchase history & cost analysis';
+  // v1.8.33: the top bar's dates, by the invoice's order date
+  const { shown: filtered, undated } = frVendorPick(vendorRawInvoices, range);
+  const undatedValue = undated.reduce((s, i) => s + i.lineSpend, 0);
+  const vLabel = !range ? 'All time' : range.from === range.to ? frVendorDay(range.from) : frVendorDay(range.from) + ' to ' + frVendorDay(range.to);
+  vendorPeriod = { label: vLabel, undated: undated.length, undatedValue };
+  document.getElementById('vendor-period-label').textContent = vLabel + (range ? ', by order date' : ', every invoice, dated or not');
+  document.getElementById('vendorAllBtn').textContent = range ? 'Show all time' : 'Use the dates above';
+  document.getElementById('vendorUndated').innerHTML = !undated.length ? '' : `<div style="font-size:12px;line-height:1.7;background:var(--bg3);border-left:3px solid var(--gold);padding:10px 14px;margin-bottom:12px;"><b>${num(undated.length)} invoice${undated.length === 1 ? '' : 's'} (${$$(undatedValue)}) ${undated.length === 1 ? 'has' : 'have'} no order date</b>, so ${undated.length === 1 ? 'it is' : 'they are'} not in this period or any other. "Show all time" includes ${undated.length === 1 ? 'it' : 'them'}.</div>`;
 
   // Group by vendor
   const byVendor = {};
@@ -7428,7 +7486,7 @@ async function loadVendorSpend() {
   const totalLanded = totalSpend + totalIB + totalTariff;
   document.getElementById('vendorKpis').innerHTML = `
     <div class="kpi-card"><div class="kpi-label">Vendors</div><div class="kpi-value">${vendorData.length}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Wholesale Spend</div><div class="kpi-value">${$$(totalSpend)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Wholesale Ordered</div><div class="kpi-value">${$$(totalSpend)}</div><div style="font-size:11px;color:var(--muted);">Quantity ordered × price. Shorts, damage and credits are not taken off.</div></div>
     <div class="kpi-card"><div class="kpi-label">IB Shipping</div><div class="kpi-value">${$$(totalIB)}</div><div style="font-size:11px;color:var(--muted);">${totalSpend>0?(totalIB/totalSpend*100).toFixed(1):'0'}% of wholesale</div></div>
     <div class="kpi-card"><div class="kpi-label">Tariff</div><div class="kpi-value">${$$(totalTariff)}</div><div style="font-size:11px;color:var(--muted);">${totalSpend>0?(totalTariff/totalSpend*100).toFixed(1):'0'}% of wholesale</div></div>
     <div class="kpi-card"><div class="kpi-label">Landed Cost</div><div class="kpi-value val-gold">${$$(totalLanded)}</div><div style="font-size:11px;color:var(--muted);">Wholesale + IB + Tariff</div></div>
@@ -7460,26 +7518,10 @@ async function loadVendorSpend() {
   renderVendorTable();
 }
 
-function buildVendorMonthFilter() {
-  const sel = document.getElementById('vendorMonthFilter');
-  if (!sel || !vendorRawInvoices) return;
-  const months = new Set();
-  vendorRawInvoices.forEach(inv => {
-    const d = inv.order_date?.substring(0,7);
-    if (d) months.add(d);
-  });
-  const sorted = [...months].sort().reverse();
-  const monthNames = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  sel.innerHTML = '<option value="all">All Time</option>' +
-    sorted.map(m => {
-      const [y, mo] = m.split('-');
-      return `<option value="${m}">${monthNames[parseInt(mo)]} ${y}</option>`;
-    }).join('');
-}
-
+// v1.8.33: the month dropdown is gone (the top bar has the dates)
 function renderVendorTable() {
   const wrap = document.getElementById('vendorTableWrap');
-  if (!vendorData.length) { wrap.innerHTML = '<div class="empty-state"><div class="empty-icon">◪</div><div class="empty-msg">No invoice data — import vendor invoices via Desktop</div></div>'; return; }
+  if (!vendorData.length) { wrap.innerHTML = '<div class="empty-state"><div class="empty-icon">◪</div><div class="empty-msg">' + (vendorRawInvoices && vendorRawInvoices.length ? 'No invoice has an order date in this period.' : 'No invoice data — import vendor invoices via Desktop') + '</div></div>'; return; }
 
   wrap.innerHTML = `<div class="data-table-wrap"><table class="data-table">
     <thead><tr>
@@ -7723,11 +7765,11 @@ async function loadEtsyAdsReport() {
         <tbody>
           <tr><td style="font-weight:500;color:var(--green);">Organic</td>
             <td class="text-right">${num(organic.count)}</td><td class="text-right val-gold">${$$(organic.revenue)}</td>
-            <td class="text-right val-dim">${$$(organic.fees)}</td><td class="text-right val-pos">${$$(organic.profit)}</td>
+            <td class="text-right val-dim">${$$(organic.fees)}</td><td class="text-right ${organic.profit>=0?'val-pos':'val-neg'}">${$$n(organic.profit)}</td>
             <td class="text-right">${pct(organicMargin)}</td></tr>
           <tr><td style="font-weight:500;color:var(--red);">Offsite Ads (fee &gt; 0)</td>
             <td class="text-right">${num(offsite.count)}</td><td class="text-right val-gold">${$$(offsite.revenue)}</td>
-            <td class="text-right val-dim">${$$(offsite.fees)}</td><td class="text-right ${offsite.profit>=0?'val-pos':'val-neg'}">${$$(offsite.profit)}</td>
+            <td class="text-right val-dim">${$$(offsite.fees)}</td><td class="text-right ${offsite.profit>=0?'val-pos':'val-neg'}">${$$n(offsite.profit)}</td>
             <td class="text-right">${pct(offsiteMargin)}</td></tr>
         </tbody>
       </table></div>
@@ -7755,7 +7797,7 @@ function renderEtsyAdsSkuRows() {
     <td class="text-right val-neg">${s.adSales}</td>
     <td class="text-right">${$$(s.adRev)}</td>
     <td class="text-right val-neg">${$$(s.adFeeExtra)}</td>
-    <td class="text-right ${s.adProfit>=0?'val-pos':'val-neg'}">${$$(s.adProfit)}</td>
+    <td class="text-right ${s.adProfit>=0?'val-pos':'val-neg'}">${$$n(s.adProfit)}</td>
   </tr>`).join('');
 }
 
@@ -7893,10 +7935,12 @@ function exportVendorExcel() {
   if (!vendorData.length) return;
   const wb = XLSX.utils.book_new();
   const sumWs = XLSX.utils.aoa_to_sheet([
-    ['Vendor','Invoices','Total Spend','Units','Line Items','Last Order'],
+    ['Vendor','Invoices','Wholesale Ordered','Units','Line Items','Last Order'],
     ...vendorData.map(v => [v.vendor, v.invoiceCount, parseFloat(v.totalSpend.toFixed(2)), v.unitCount, v.itemCount, v.lastOrder])
   ]);
   XLSX.utils.book_append_sheet(wb, sumWs, 'Vendor Summary');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Period', vendorPeriod.label], ['Dates used', "The invoice's order date"], ['Invoices with no order date, left out', vendorPeriod.undated],
+    ['Their wholesale ordered', parseFloat(vendorPeriod.undatedValue.toFixed(2))], ['Wholesale Ordered', 'Quantity ordered x price. Shorts, damage and credits are not taken off.']]), 'About');   // v1.8.33
   // Detail sheet with all invoice items
   const allItems = [];
   vendorData.forEach(v => v.invoices.forEach(inv => (inv.items||[]).forEach(i => {
@@ -8315,14 +8359,14 @@ function exportShippingExcel() {
 
 function exportInventoryExcel() {
   if (!inventoryData.length) return;
-  const headers = ['SKU','Product','Brand','Warehouse Qty','At Booths (included)','Total Qty','Wholesale','Cost Basis','Inv Value','Last Sold','30d Sales','Days of Stock'];
-  const rows = inventoryData.sort((a,b)=>b.invValue-a.invValue).map(r =>
+  const headers = ['SKU','Product','Brand','Warehouse Qty','At Booths (included)','Total Qty','Wholesale','Landed Cost','Value (wholesale)','Value (landed)','Last Sold','30d Sales','Days of Stock'];
+  const rows = inventoryData.sort((a,b)=>b.wsValue-a.wsValue).map(r =>
     [r.sku, r.product, r.brand, r.wQty, r.tQty, r.totalQty,
-     r.wholesale, r.costBasis, parseFloat(r.invValue.toFixed(2)),
+     r.wholesale, r.costBasis, r.wsValue, parseFloat(r.invValue.toFixed(2)),
      r.lastSold||'Never', r.velocity30, r.daysOfStock<9999?r.daysOfStock:'∞']
   );
   const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-  ws['!cols'] = [14,30,18,10,8,8,10,10,12,12,10,12].map(w=>({wch:w}));
+  ws['!cols'] = [14,30,18,10,8,8,10,10,14,12,12,10,12].map(w=>({wch:w}));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Inventory Valuation');
   XLSX.writeFile(wb, `CCD_Inventory_${fmt(new Date())}.xlsx`);
@@ -8551,7 +8595,7 @@ function exportSalesPDF() {
         <td class="text-right">${$$(r.total_revenue)}</td>
         <td class="text-right val-dim">${$$(r.total_cost)}</td>
         <td class="text-right val-dim">${$$(r.total_fees)}</td>
-        <td class="text-right ${profCls}">${$$(r.net_profit)}</td>
+        <td class="text-right ${profCls}">${$$n(r.net_profit)}</td>
         <td class="text-right">${margin!=null?pct(margin):'—'}</td>
       </tr>`;
     }).join('')}</tbody>
@@ -8561,7 +8605,7 @@ function exportSalesPDF() {
       </td>
       <td class="text-right val-gold">${$$(totRev)}</td>
       <td></td><td></td>
-      <td class="text-right ${totProf>=0?'val-pos':'val-neg'}">${$$(totProf)}</td>
+      <td class="text-right ${totProf>=0?'val-pos':'val-neg'}">${$$n(totProf)}</td>
       <td class="text-right">${pct(avgMarg)}</td>
     </tr></tfoot>
   </table>`;
@@ -8681,7 +8725,7 @@ async function loadMonthlyIncome() {
   kpiGrid.innerHTML = `
     <div class="kpi-card"><div class="kpi-label">YTD Revenue</div><div class="kpi-value">${$$(ytdRev)}</div></div>
     <div class="kpi-card"><div class="kpi-label">YTD Fees incl. internal OH</div><div class="kpi-value val-neg">${$$(ytdFees)}</div></div>
-    <div class="kpi-card"><div class="kpi-label">YTD Profit (sales records)</div><div class="kpi-value ${ytdProfit>=0?'val-pos':'val-neg'}">${$$(ytdProfit)}</div></div>
+    <div class="kpi-card"><div class="kpi-label">YTD Profit (sales records)</div><div class="kpi-value ${ytdProfit>=0?'val-pos':'val-neg'}">${$$n(ytdProfit)}</div></div>
     <div class="kpi-card"><div class="kpi-label">YTD Units</div><div class="kpi-value">${ytdUnits.toLocaleString()}</div></div>
     <div class="kpi-card"><div class="kpi-label">YTD Margin</div><div class="kpi-value">${ytdRev>0?(ytdProfit/ytdRev*100).toFixed(1)+'%':'—'}</div></div>
     <div class="kpi-card"><div class="kpi-label">Fee Ratio incl. internal OH</div><div class="kpi-value">${ytdRev>0?(ytdFees/ytdRev*100).toFixed(1)+'%':'—'}</div></div>`;
@@ -8719,7 +8763,7 @@ async function loadMonthlyIncome() {
         <td class="text-right val-dim">${$$(c.cost)}</td>
         ${feeKeys.map(f => `<td class="text-right val-dim" style="font-size:11px;">${c[f.key]>0?$$(c[f.key]):'—'}</td>`).join('')}
         <td class="text-right val-dim">${$$(c.fees)}</td>
-        <td class="text-right ${c.profit>=0?'val-pos':'val-neg'}">${$$(c.profit)}</td>
+        <td class="text-right ${c.profit>=0?'val-pos':'val-neg'}">${$$n(c.profit)}</td>
         <td class="text-right">${c.revenue>0?(c.profit/c.revenue*100).toFixed(1)+'%':'—'}</td>
       </tr>`;
       first = false;
@@ -8731,7 +8775,7 @@ async function loadMonthlyIncome() {
       <td class="text-right">${$$(monTotRev)}</td><td></td><td></td>
       ${feeKeys.map(()=>'<td></td>').join('')}
       <td class="text-right val-dim">${$$(monTotFees)}</td>
-      <td class="text-right ${monTotProfit>=0?'val-pos':'val-neg'}">${$$(monTotProfit)}</td>
+      <td class="text-right ${monTotProfit>=0?'val-pos':'val-neg'}">${$$n(monTotProfit)}</td>
       <td class="text-right">${monTotRev>0?(monTotProfit/monTotRev*100).toFixed(1)+'%':'—'}</td>
     </tr>`;
   });
@@ -8873,6 +8917,27 @@ function frCcBreakEven(dateStr) {
   const formula = 'break-even = ' + rent.toFixed(0) + ' rent ÷ (1 − ' + pct(comm) + ' commission' +
     (card > 0 ? ' − ' + pct(card) + ' card' + (frCcCardShare != null ? ' × ' + (share * 100).toFixed(0) + '% card share' : ', every sale on a card') : '') + ')';
   return { value: frR2(value), formula };
+}
+// v1.8.35 (QB/FR 300 §2.2): goods at wholesale as a share of sales, over the last 3 full months of V2's sales (every full month since the
+// first, when there are fewer). A sale with no wholesale price counts at 0 and is counted out loud.
+function frCcMonthGoods(rows) { return frR2(frSum(rows, r => (parseFloat(r.wholesale_price) || 0) * (parseFloat(r.qty_sold) || 0))); }
+function frCcGoodsRatio(sales, todayStr) {
+  const full = []; let y = +todayStr.slice(0, 4), m = +todayStr.slice(5, 7);
+  while (full.length < 3) { if (--m === 0) { m = 12; y--; } const k = y + '-' + String(m).padStart(2, '0'); if (k < FR_CC_FIRST_MONTH) break; full.unshift(k); }
+  const rows = sales.filter(r => full.includes(String(r.sale_date).slice(0, 7))), rev = frSum(rows, r => r.total_revenue);
+  if (!(rev > 0)) return { ratio: null, months: full, noCost: 0 };
+  return { ratio: frCcMonthGoods(rows) / rev, months: full, noCost: rows.filter(r => !(parseFloat(r.wholesale_price) > 0)).length };
+}
+function frCcBreakEvenGoods(dateStr, g) {
+  const rent = frCcRent();
+  if (!frFeesLoaded || rent == null) return { value: null, text: '—', formula: 'unknown: the Crazy Chicks settings could not be read' };
+  if (!g || g.ratio == null) return { value: null, text: '—', formula: 'unknown: no full month of Crazy Chicks sales yet' };
+  const comm = (parseFloat((frFees.cc || {}).commission_pct) || 0) / 100, card = frCcCardApplies(dateStr) ? frCcCardPct() / 100 : 0;
+  const share = card > 0 && frCcCardShare != null ? frCcCardShare : 1, den = 1 - comm - card * share - g.ratio, p = n => (n * 100).toFixed(0) + '%';
+  const mon = k => YOY_MONTHS[+k.slice(5, 7) - 1], span = g.months.length === 1 ? mon(g.months[0]) : mon(g.months[0]) + '–' + mon(g.months[g.months.length - 1]);
+  const formula = `${rent.toFixed(0)} rent ÷ (1 − ${p(comm)} commission${card > 0 ? ' − ' + p(card) + ' card' + (frCcCardShare != null ? ' × ' + p(share) + ' card share' : ', every sale on a card') : ''} − ${(g.ratio * 100).toFixed(1)}% goods); goods ${(g.ratio * 100).toFixed(1)}% of sales, ${span}`
+    + (g.noCost ? `; ${g.noCost} sale${g.noCost === 1 ? ' has' : 's have'} no wholesale price and count${g.noCost === 1 ? 's' : ''} at $0` : '');
+  return den <= 0 ? { value: null, text: 'not reachable', formula } : { value: frR2(rent / den), text: $$(rent / den), formula };
 }
 function frCcContribution(price, unitCost, dateStr) {
   const p = parseFloat(price);
@@ -9033,7 +9098,7 @@ async function loadCcPanel() {
   await frFeesPromise;
   try {
     const [sales, st, qb, fx] = await Promise.all([
-      sbFetchAll(() => shFrom().select('id,sale_date,total_revenue,commission,cc_fee').eq('sale_channel', 'crazychicks').gte('sale_date', FR_CC_FIRST_MONTH + '-01')),
+      sbFetchAll(() => shFrom().select('id,sale_date,total_revenue,commission,cc_fee,wholesale_price,qty_sold').eq('sale_channel', 'crazychicks').gte('sale_date', FR_CC_FIRST_MONTH + '-01')),
       sbClient.from('v_fr_frozen_current').select('*').eq('kind', 'booth_statement').eq('channel', 'crazychicks'),
       sbClient.from('qb_monthly_actuals').select('period_month,measure,amount').eq('channel', 'crazychicks').eq('measure', 'revenue'),
       sbClient.from('fixed_expenses').select('amount,start_date,end_date').eq('channel', 'crazychicks').eq('category', 'booth_rent')
@@ -9050,7 +9115,8 @@ async function loadCcPanel() {
     const fxRows = fx && !fx.error ? (fx.data || []) : null;
     const rentSched = m => fxRows == null || !fxRows.length ? rent : frR2(frSum(fxRows.filter(x => String(x.start_date) <= frMonthEnd(m + '-01') && (!x.end_date || String(x.end_date) >= m + '-01')), x => x.amount));
     const lastEntered = sales.map(r => String(r.sale_date).slice(0, 10)).sort().pop() || null;
-    wrap.innerHTML = `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Month</th><th>Basis</th><th class="text-right">Sales</th><th class="text-right">Break-even</th><th class="text-right">Against it</th><th class="text-right">Commission</th><th class="text-right">Card fee</th><th class="text-right">Rent</th><th class="text-right">Contribution</th><th class="text-right" title="QuickBooks is cash basis: this is what was received in the month, which settles the month before.">QuickBooks cash in month</th></tr></thead><tbody>${months.map(m => {
+    const goodsRatio = frCcGoodsRatio(sales, fmt(now));   // v1.8.35
+    wrap.innerHTML = `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Month</th><th>Basis</th><th class="text-right">Sales</th><th class="text-right" title="Rent, commission and card fee only. Nothing for the goods sold.">Covers booth costs</th><th class="text-right">Against booth costs</th><th class="text-right" title="The sales that also pay for the goods, at wholesale">Break-even incl. goods</th><th class="text-right">Commission</th><th class="text-right">Card fee</th><th class="text-right">Rent</th><th class="text-right">After booth costs</th><th class="text-right" title="Wholesale price × quantity, from V2's sales of the month">Goods (wholesale)</th><th class="text-right">After goods</th><th class="text-right" title="QuickBooks is cash basis: this is what was received in the month, which settles the month before.">QuickBooks cash in month</th></tr></thead><tbody>${months.map(m => {
       const s = stByM[m], f = s ? (s.figures || {}) : null, end = frMonthEnd(m + '-01');
       const rows = sales.filter(r => String(r.sale_date).slice(0, 7) === m);
       const salesAmt = f ? parseFloat(f.sales) || 0 : frSum(rows, r => r.total_revenue);
@@ -9061,10 +9127,12 @@ async function loadCcPanel() {
       const be = frCcBreakEven(end);
       const gap = be.value == null ? null : salesAmt - be.value;
       const contrib = rentAmt == null ? null : salesAmt - comm - card - rentAmt;
-      return `<tr><td>${m}</td><td>${isActual ? '<span style="color:var(--green);font-weight:600;">actual</span>' : '<span style="color:var(--muted);">estimate</span>'}</td><td class="text-right">${$$(salesAmt)}</td><td class="text-right">${be.value == null ? '—' : $$(be.value)}</td><td class="text-right ${gap != null && gap < 0 ? 'val-neg' : 'val-pos'}">${gap == null ? '—' : $$s(gap)}</td><td class="text-right val-dim">${$$(comm)}</td><td class="text-right val-dim">${$$(card)}</td><td class="text-right val-dim">${rentAmt == null ? '—' : $$(rentAmt)}${rentHit ? `<div style="font-size:10px;">${rentHit.from} statement</div>` : ''}</td><td class="text-right ${contrib != null && contrib < 0 ? 'val-neg' : 'val-pos'}">${contrib == null ? '—' : $$n(contrib)}</td><td class="text-right val-dim">${qbByM[m] != null ? $$(qbByM[m]) : 'not loaded'}</td></tr>`;
+      const beg = frCcBreakEvenGoods(end, goodsRatio), goods = frCcMonthGoods(rows), after = contrib == null ? null : frR2(contrib - goods), v2Sales = frSum(rows, r => r.total_revenue);
+      const cover = f && v2Sales < salesAmt - 0.005 ? `<div style="font-size:10px;" class="sc-amber" data-cc-cover>goods from V2 sales of ${$$(v2Sales)} against statement ${$$(salesAmt)}</div>` : '';
+      return `<tr><td>${m}</td><td>${isActual ? '<span style="color:var(--green);font-weight:600;">actual</span>' : '<span style="color:var(--muted);">estimate</span>'}</td><td class="text-right">${$$(salesAmt)}</td><td class="text-right">${be.value == null ? '—' : $$(be.value)}</td><td class="text-right ${gap != null && gap < 0 ? 'val-neg' : 'val-pos'}">${gap == null ? '—' : $$s(gap)}</td><td class="text-right ${beg.value != null && salesAmt < beg.value ? 'val-neg' : ''}" title="${escapeHtml(beg.formula)}">${beg.text}</td><td class="text-right val-dim">${$$(comm)}</td><td class="text-right val-dim">${$$(card)}</td><td class="text-right val-dim">${rentAmt == null ? '—' : $$(rentAmt)}${rentHit ? `<div style="font-size:10px;">${rentHit.from} statement</div>` : ''}</td><td class="text-right ${contrib != null && contrib < 0 ? 'val-neg' : 'val-pos'}">${contrib == null ? '—' : $$n(contrib)}</td><td class="text-right val-dim">${$$(goods)}${cover}</td><td class="text-right ${after != null && after < 0 ? 'val-neg' : 'val-pos'}">${after == null ? '—' : $$n(after)}</td><td class="text-right val-dim">${qbByM[m] != null ? $$(qbByM[m]) : 'not loaded'}</td></tr>`;
     }).join('')}</tbody></table></div>
     <div style="font-size:11px;margin-top:8px;" class="${lastEntered ? '' : 'sc-amber'}">V2 has Crazy Chicks sales entered up to <b>${escapeHtml(lastEntered || 'none yet')}</b>. An open month's estimate is only as complete as that: read their sales export on Booth Statements each week.</div>
-    <div style="font-size:11px;color:var(--muted);margin-top:8px;">Actual = a booth statement was saved for that month, with the card fee typed from it. Estimate = V2's sales, commission and card fee. Rent is shown in the month it is for: from the statement that deducted it, otherwise from the rent schedule. Contribution = Sales − Commission − Card fee − Rent. Break-even for ${months[0]}: ${escapeHtml(frCcBreakEven(frMonthEnd(months[0] + '-01')).formula)}.</div>`;
+    <div style="font-size:11px;color:var(--muted);margin-top:8px;">Actual = a booth statement was saved for that month, with the card fee typed from it. Estimate = V2's sales, commission and card fee. Rent is shown in the month it is for: from the statement that deducted it, otherwise from the rent schedule. After booth costs = Sales − Commission − Card fee − Rent. After goods = that less the goods at wholesale. Covers booth costs, ${months[0]}: ${escapeHtml(frCcBreakEven(frMonthEnd(months[0] + '-01')).formula.replace('break-even = ', ''))}. Break-even incl. goods, ${months[0]}: ${escapeHtml(frCcBreakEvenGoods(frMonthEnd(months[0] + '-01'), goodsRatio).formula)}. The booth card at the top reads lower than After goods: it also takes off inbound freight, tariff and the overhead share.</div>`;
   } catch (e) { wrap.innerHTML = '<div style="color:var(--red);font-size:12px;">The Crazy Chicks panel could not load: ' + escapeHtml(e.message) + '</div>'; }
 }
 
@@ -9083,7 +9151,7 @@ const FR_BASIS_LABELS = {
   dashboard: 'Estimates per sale, from the sales records', sales: 'Estimates per sale, from the sales records', daily: 'Estimates per sale, from the sales records',
   channel: 'Estimates per sale; Crazy Chicks panel shows saved statements as actual', products: 'Estimates per sale, from the sales records', brands: 'Estimates per sale, from the sales records',
   shipping: 'Estimated shipping against actual label costs', inventory: "FR's records: wholesale and landed cost", wayfairrecon: 'Wayfair remittances (actual) against the sales records', wfponotes: 'Your notes on Wayfair POs; a stopped clock is shown with its reason', wfaging: 'Sales records, Wayfair shipments and remittances; your PO notes and stopped clocks',
-  pnl: 'Estimates per sale. Actual QuickBooks costs are in the panel below', scorecard: 'QuickBooks actuals and FR records: each card says which', datahealth: 'Checks on the sales records and items, not money', pricecomp: 'Prices held in V2 for each channel', custom: 'Estimates per sale, from the sales records', geo: 'Estimates per sale, from the sales records',
+  pnl: 'Estimates per sale. Actual QuickBooks costs are in the panel below', scorecard: 'QuickBooks actuals and FR records: each card says which', datahealth: 'Checks on the sales records and items, not money', pricecomp: 'Prices held in V2 for each channel', custom: 'Estimates per sale, from the sales records', geo: 'Only sales with a Shippo label whose cost is recorded on the sale. Wayfair, the booths and other sales are not in it',
   customers: 'From the sales records', trends: 'Estimates per sale, from the sales records', scenarios: 'What-if figures built on estimates per sale',
   vendorspend: 'Actual invoices and credit memos', etsyads: 'QuickBooks actuals and estimates per sale, each labelled', monthlyincome: 'Estimates per sale, from the sales records',
   tmrecon: 'Typed statements (actual) against the sales records (estimate)', returns: 'From the sales records',
@@ -10092,7 +10160,7 @@ async function runTmReconciliation() {
           <td colspan="5" style="font-size:11px;color:var(--muted);padding-top:12px;">
             <strong>CCD additional data:</strong> Total COGS: ${$$(sales.reduce((s,r)=>s+(parseFloat(r.total_cost)||0),0))} ·
             OH Fee: ${$$(ccdOh)} · Total CCD Fees: ${$$(ccdFees)} ·
-            Profit (sales records): <span class="${ccdProfit>=0?'val-pos':'val-neg'}">${$$(ccdProfit)}</span>
+            Profit (sales records): <span class="${ccdProfit>=0?'val-pos':'val-neg'}">${$$n(ccdProfit)}</span>
           </td>
         </tr>
       </tbody>
@@ -10121,7 +10189,7 @@ async function runTmReconciliation() {
         <td class="text-right">${$$(parseFloat(r.total_revenue)||0)}</td>
         <td class="text-right val-dim">${$$(parseFloat(r.commission)||0)}</td>
         <td class="text-right val-dim">${$$(parseFloat(r.rent)||0)}</td>
-        <td class="text-right ${(parseFloat(r.net_profit)||0)>=0?'val-pos':'val-neg'}">${$$(parseFloat(r.net_profit)||0)}</td>
+        <td class="text-right ${(parseFloat(r.net_profit)||0)>=0?'val-pos':'val-neg'}">${$$n(parseFloat(r.net_profit)||0)}</td>
       </tr>`;
     });
     slHtml += `<tr style="background:var(--bg3);font-weight:600;">
@@ -10130,7 +10198,7 @@ async function runTmReconciliation() {
       <td class="text-right">${$$(ccdRevenue)}</td>
       <td class="text-right val-dim">${$$(ccdCommission)}</td>
       <td class="text-right val-dim">${$$(ccdRent)}</td>
-      <td class="text-right ${ccdProfit>=0?'val-pos':'val-neg'}">${$$(ccdProfit)}</td>
+      <td class="text-right ${ccdProfit>=0?'val-pos':'val-neg'}">${$$n(ccdProfit)}</td>
     </tr></tbody></table>`;
     document.getElementById('tmReconSalesListWrap').innerHTML = slHtml;
   } else {
@@ -10158,17 +10226,17 @@ async function loadReturnsReport() {
   document.getElementById('returnsKpis').innerHTML = `
     <div class="kpi-card"><div class="kpi-label">Reversed / Cancelled</div><div class="kpi-value">${num(rev.length)} / ${num(can.length)}</div></div>
     <div class="kpi-card"><div class="kpi-label">Revenue not counted</div><div class="kpi-value">${$$(sum(rows,'total_revenue'))}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Profit not counted</div><div class="kpi-value">${$$(sum(rows,'net_profit'))}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Profit not counted</div><div class="kpi-value">${$$n(sum(rows,'net_profit'))}</div></div>
     <div class="kpi-card"><div class="kpi-label">Units</div><div class="kpi-value">${num(rows.reduce((s,r)=>s+(parseInt(r.qty_sold)||0),0))}</div></div>`;
   const byCh = {};
   rows.forEach(r => { const c = r.sale_channel || '?'; (byCh[c] = byCh[c] || { n:0, rev:0, profit:0 }); byCh[c].n++; byCh[c].rev += parseFloat(r.total_revenue)||0; byCh[c].profit += parseFloat(r.net_profit)||0; });
   const chRows = Object.keys(byCh).sort((a, b) => byCh[b].rev - byCh[a].rev);
   document.getElementById('returnsByChannelWrap').innerHTML = chRows.length ? `<table class="data-table"><thead><tr><th>Channel</th><th class="text-right">Sales</th><th class="text-right">Revenue</th><th class="text-right">Profit</th></tr></thead><tbody>${
-    chRows.map(c => `<tr><td>${chBadge(c)}</td><td class="text-right">${num(byCh[c].n)}</td><td class="text-right">${$$(byCh[c].rev)}</td><td class="text-right">${$$(byCh[c].profit)}</td></tr>`).join('')}</tbody></table>`
+    chRows.map(c => `<tr><td>${chBadge(c)}</td><td class="text-right">${num(byCh[c].n)}</td><td class="text-right">${$$(byCh[c].rev)}</td><td class="text-right">${$$n(byCh[c].profit)}</td></tr>`).join('')}</tbody></table>`
     : '<div class="empty-state"><div class="empty-icon">↩</div><div class="empty-msg">No reversed or cancelled sales in this period</div></div>';
   document.getElementById('returnsListWrap').innerHTML = rows.length ? `<div class="data-table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Channel</th><th>SKU</th><th>Product</th><th class="text-right">Qty</th><th class="text-right">Revenue</th><th class="text-right">Profit</th><th>Status</th></tr></thead><tbody>${
     rows.map(r => `<tr><td>${escapeHtml((r.sale_date||'').substring(0,10))}</td><td>${chBadge(r.sale_channel)}</td><td class="val-gold">${escapeHtml(r.sku)}</td><td>${escapeHtml((r.product_name||'').substring(0,40))}</td>
-      <td class="text-right">${num(parseInt(r.qty_sold)||0)}</td><td class="text-right">${$$(parseFloat(r.total_revenue)||0)}</td><td class="text-right">${$$(parseFloat(r.net_profit)||0)}</td>
+      <td class="text-right">${num(parseInt(r.qty_sold)||0)}</td><td class="text-right">${$$(parseFloat(r.total_revenue)||0)}</td><td class="text-right">${$$n(parseFloat(r.net_profit)||0)}</td>
       <td style="font-size:11px;font-weight:600;color:var(--red);">${escapeHtml(String(r.status).toUpperCase())}</td></tr>`).join('')}</tbody></table></div>` : '';
 }
 
