@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>/* v3.4.1: remember what kind of sign-in link opened this page, before supabase-js reads and clears it */ try { window.__ccdAuthLinkType = ((location.hash || "").match(/[#&]type=(invite|recovery)(&|$)/) || [])[1] || null; } catch (e) { window.__ccdAuthLinkType = null; }</script><!-- v1.8.24: copied from Command Center v3.4.1 -->
-<title>CCD Financial Intelligence v1.8.36</title>
+<title>CCD Financial Intelligence v1.8.37</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -582,7 +582,7 @@ body {
 
   <!-- TOP BAR -->
   <div class="topbar">
-    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.36</span></div>
+    <div class="topbar-brand">CCD Financial <span style="font-size:14px;font-weight:600;color:var(--gold2);margin-left:8px;letter-spacing:0.3px;" id="frVersionLabel">v1.8.37</span></div>
     <div class="topbar-divider"></div>
 
     <!-- Date pills -->
@@ -662,6 +662,9 @@ body {
       </button>
       <button class="nav-item" data-page="shipping" onclick="navTo('shipping')">
         <span class="nav-icon">▶</span> Shipping
+      </button>
+      <button class="nav-item" data-page="carriercharges" onclick="navTo('carriercharges')">
+        <span class="nav-icon">＋</span> Carrier Charges
       </button>
       <button class="nav-item" data-page="inventory" onclick="navTo('inventory')">
         <span class="nav-icon">▣</span> Inventory
@@ -1096,6 +1099,24 @@ body {
         <div class="card">
           <div class="card-body" id="inventoryTableWrap"><div class="loading"><div class="spinner"></div></div></div>
         </div>
+      </section>
+
+      <!-- ─── CARRIER CHARGES (v1.8.37, S156) ─── -->
+      <section class="page-section" id="page-carriercharges">
+        <div class="page-header">
+          <div>
+            <div class="page-title">Carrier Charges</div>
+            <div class="page-subtitle">What UPS and USPS added or gave back after a box shipped, and why · <span id="cgPeriod"></span></div>
+          </div>
+          <div class="export-btns"><button class="btn-export" onclick="exportCarrierCharges()">↓ Excel</button></div>
+        </div>
+        <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);" id="cgKpis"></div>
+        <div id="cgCheck" style="font-size:12px;margin:0 4px 12px;"></div>
+        <div class="card" style="margin-bottom:14px;"><div class="card-body" id="cgMonths"><div class="loading"><div class="spinner"></div></div></div></div>
+        <div class="card" style="margin-bottom:14px;"><div class="card-body" id="cgWhy"></div></div>
+        <div class="card" style="margin-bottom:14px;"><div class="card-body" id="cgShip"></div></div>
+        <div class="card" style="margin-bottom:14px;"><div class="card-body" id="cgBoxes"></div></div>
+        <div class="card" style="margin-bottom:14px;"><div class="card-body" id="cgRef"></div></div>
       </section>
 
       <!-- ─── WAYFAIR RECONCILIATION (Phase 4) ─── -->
@@ -1902,7 +1923,8 @@ body {
 //   against the label now uses frEstShip(). (2) Scenarios start from the sales records and add only what a changed setting does.
 //   (3) items.tariff is a PERCENT of wholesale, as in V2 and calculate_sale_profit: frTariffAmt(). (4) Excel: the missing fee columns, and orders
 //   counted as orders. Read-only; no setting, no database change.
-const FR_VERSION = 'v1.8.36';   // S156: shipping estimate x quantity, Scenarios, tariff % (v1.8.35: Crazy Chicks break-even incl. goods; v1.8.34: signs, booth rent, wholesale first, year to date v1.8.33: Vendor Spend dates; v1.8.32: the Overview alert reads the month-end status)
+// v1.8.37 (S156, Paul 12-26): Carrier Charges page (what UPS and USPS add after shipping, and why). Read-only.
+const FR_VERSION = 'v1.8.37';   // S156: Carrier Charges (v1.8.36: shipping estimate x quantity, Scenarios, tariff % (v1.8.35: Crazy Chicks break-even incl. goods; v1.8.34: signs, booth rent, wholesale first, year to date v1.8.33: Vendor Spend dates; v1.8.32: the Overview alert reads the month-end status)
 const FR_DEAD_DAYS = 365;
 const FR_VERSION_KEY = 'financial';
 
@@ -2205,6 +2227,7 @@ function refreshCurrentPageAsync() {
   else if (currentPage === 'products')  return loadProductReport();
   else if (currentPage === 'brands')    return loadBrandReport();
   else if (currentPage === 'shipping')  return loadShippingReport();
+  else if (currentPage === 'carriercharges') return loadCarrierCharges();   // v1.8.37
   else if (currentPage === 'inventory') return loadInventoryReport();
   else if (currentPage === 'wayfairrecon') return loadWayfairReconReport();
   else if (currentPage === 'wfponotes') return loadWayfairPoNotes();   // v1.8.29
@@ -2269,6 +2292,7 @@ const PAGE_DEPENDS = {
   products:      [...LS_SALES, 'items'],
   brands:        [...LS_SALES, 'items'],
   shipping:      [...LS_SALES, 'shippo_transactions'],
+  carriercharges: [],                            // v1.8.37: read-only; reloads each time it is opened
   inventory:     [...LS_SALES, 'items', 'inventory_movements', 'inventory_counts', 'inventory_count_lines', 'write_offs'],
   wayfairrecon:  [...LS_SALES, 'wayfair_remittance_lines', 'wayfair_remittances', 'wayfair_vendor_charges'],
   wfponotes:     [],                             // v1.8.29: reloads on opening and after each save, never while someone is typing
@@ -5381,10 +5405,10 @@ function exportYoyExcel() {
 }
 // The "vs Prior Year" toggle works on Executive, Channel Performance and P&L only: say so on every other page.
 const FR_COMPARE_PAGES = ['dashboard', 'channel', 'pnl'];
-const FR_NO_CHANNEL_PAGES = ['vendorspend'];   // v1.8.33: a purchase has no sales channel
+const FR_NO_CHANNEL_PAGES = ['vendorspend', 'carriercharges'];   // v1.8.33: a purchase has no sales channel; v1.8.37: a carrier bills every label alike
 function frCompareSync() {
   const noCh = FR_NO_CHANNEL_PAGES.includes(currentPage);
-  document.querySelectorAll('.ch-pill').forEach(p => { if (p.dataset.tip === undefined) p.dataset.tip = p.title || ''; p.disabled = noCh; p.style.opacity = noCh ? '.35' : ''; p.style.cursor = noCh ? 'not-allowed' : ''; p.title = noCh ? 'Not used on this page: a purchase has no sales channel.' : p.dataset.tip; });
+  document.querySelectorAll('.ch-pill').forEach(p => { if (p.dataset.tip === undefined) p.dataset.tip = p.title || ''; p.disabled = noCh; p.style.opacity = noCh ? '.35' : ''; p.style.cursor = noCh ? 'not-allowed' : ''; p.title = noCh ? (currentPage === 'carriercharges' ? 'Not used on this page: it always shows every label.' : 'Not used on this page: a purchase has no sales channel.') : p.dataset.tip; });
   const b = document.getElementById('compareToggle');
   if (!b) return;
   const on = FR_COMPARE_PAGES.includes(currentPage);
@@ -9149,7 +9173,7 @@ function frFeedShown(r) {
 const FR_BASIS_LABELS = {
   dashboard: 'Estimates per sale, from the sales records', sales: 'Estimates per sale, from the sales records', daily: 'Estimates per sale, from the sales records',
   channel: 'Estimates per sale; Crazy Chicks panel shows saved statements as actual', products: 'Estimates per sale, from the sales records', brands: 'Estimates per sale, from the sales records',
-  shipping: 'Estimated shipping against actual label costs', inventory: "FR's records: wholesale and landed cost", wayfairrecon: 'Wayfair remittances (actual) against the sales records', wfponotes: 'Your notes on Wayfair POs; a stopped clock is shown with its reason', wfaging: 'Sales records, Wayfair shipments and remittances; your PO notes and stopped clocks',
+  shipping: 'Estimated shipping against actual label costs', carriercharges: "Shippo's own billing lines (actual), by the day the carrier charged", inventory: "FR's records: wholesale and landed cost", wayfairrecon: 'Wayfair remittances (actual) against the sales records', wfponotes: 'Your notes on Wayfair POs; a stopped clock is shown with its reason', wfaging: 'Sales records, Wayfair shipments and remittances; your PO notes and stopped clocks',
   pnl: 'Estimates per sale. Actual QuickBooks costs are in the panel below', scorecard: 'QuickBooks actuals and FR records: each card says which', datahealth: 'Checks on the sales records and items, not money', pricecomp: 'Prices held in V2 for each channel', custom: 'Estimates per sale, from the sales records', geo: 'Only sales with a Shippo label whose cost is recorded on the sale. Wayfair, the booths and other sales are not in it',
   customers: 'From the sales records', trends: 'Estimates per sale, from the sales records', scenarios: 'What-if figures built on estimates per sale',
   vendorspend: 'Actual invoices and credit memos', etsyads: 'QuickBooks actuals and estimates per sale, each labelled', monthlyincome: 'Estimates per sale, from the sales records',
@@ -9952,6 +9976,127 @@ function wagBadge(state) {
   const stopped = state === 'CLOCK STOPPED';
   return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-weight:700;font-size:11px;white-space:nowrap;color:${col};border:1px solid ${col};${stopped ? 'background:rgba(229,72,77,.15);' : ''}">${escapeHtml(state || '?')}</span>`;
 }
+// ── CARRIER CHARGES (v1.8.37, S156; Paul 12-26) ─────────────────────────────
+// Reads shippo_charges (Shippo's own billing lines, read every night by the shippo-charges function), shippo_transactions, shippo_charge_runs.
+// Writes nothing. A date here is the day the carrier charged, in Eastern time; the cost itself sits on the sale, on the sale's own date.
+let cgSeq = 0, cgData = null, cgView = null;
+const CG_WHY = { box: 'Box size', weight: 'Weight', zone: 'Zone', peak: 'Peak season', address: 'Address corrected', area: 'Delivery area', size: 'Long box', residential: 'Home delivery', fuel: 'Fuel', other: 'Other' };
+const cgC = n => Math.round((Number(n) || 0) * 100), cgSum = (a, f) => a.reduce((s, x) => s + cgC(f(x)), 0) / 100;
+const cgDay = t => t ? new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) : '';
+const cgAdd = n => { const v = cgC(n) / 100; return `<span class="${v > 0 ? 'val-neg' : v < 0 ? 'val-pos' : ''}">${v === 0 ? '$0.00' : $$s(v)}</span>`; };   // red = we paid more
+const cgCarrier = c => /^ups/i.test(c || '') ? 'UPS' : /^usps/i.test(c || '') ? 'USPS' : 'Other';
+const cgBox = (l, w, h) => (Number(l) > 0 && Number(w) > 0 && Number(h) > 0) ? [l, w, h].map(x => +Number(x)).join(' × ') : '';
+const cgR = 'style="text-align:right;"', cgHead = t => `<div style="font-weight:700;margin-bottom:8px;">${t}</div>`;
+async function cgAll(make) { const out = []; for (let i = 0; ; i += 1000) { const { data, error } = await make().range(i, i + 999); if (error) throw error; out.push(...(data || [])); if ((data || []).length < 1000) return out; } }
+async function cgIn(table, cols, col, ids) { const out = []; for (let i = 0; i < ids.length; i += 100) { const { data, error } = await sbClient.from(table).select(cols).in(col, ids.slice(i, i + 100)); if (error) throw error; out.push(...(data || [])); } return out; }
+async function loadCarrierCharges() {
+  const seq = ++cgSeq, box = document.getElementById('cgMonths');
+  document.getElementById('cgPeriod').textContent = periodLabel();
+  try {
+    const [charges, labels, runs] = await Promise.all([
+      cgAll(() => sbClient.from('shippo_charges').select('item_id,item_type,amount,transaction_id,charged_at,description,reason,carrier,service_level,order_number,refund_status,entered_length,entered_width,entered_height,entered_weight,billed_length,billed_width,billed_height,billed_weight,applied_how').order('charged_at', { ascending: true }).order('item_id', { ascending: true })),
+      cgAll(() => sbClient.from('shippo_transactions').select('id,transaction_id,linked_sale_id,order_number_raw,sku,carrier,service_name,tracking_number,label_cost,label_cost_paid,carrier_adjustment,label_status,shippo_created_at,parcel_length,parcel_width,parcel_height,parcel_weight,entered_length,entered_width,entered_height,entered_weight,billed_weight').order('id', { ascending: true })),
+      sbClient.from('shippo_charge_runs').select('id,status,finished_at,win_end,error').order('id', { ascending: false }).limit(20)
+    ]);
+    if (runs.error) throw runs.error;
+    const byTx = {}; labels.forEach(l => { if (l.transaction_id) byTx[l.transaction_id] = l; });
+    const adj = charges.filter(c => c.item_type === 'LABEL_SURCHARGE');
+    const skus = [...new Set(adj.map(c => (byTx[c.transaction_id] || {}).sku).filter(Boolean))];
+    const items = skus.length ? await cgIn('items', 'id,sku,product_name', 'sku', skus) : [];
+    const usual = items.length ? await cgIn('item_usual_package', 'item_id,length_in,width_in,height_in,weight_lb', 'item_id', items.map(i => i.id)) : [];
+    if (seq !== cgSeq) return;
+    cgData = { charges, byTx, labels, runs: runs.data || [], items, usual };
+  } catch (e) {
+    if (seq !== cgSeq) return;
+    cgData = cgView = null;
+    ['cgKpis', 'cgCheck', 'cgWhy', 'cgShip', 'cgBoxes', 'cgRef'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+    box.innerHTML = '<div class="sc-err">Could not read the carrier charges: ' + escapeHtml(String((e && e.message) || e)) + '</div>'; return;
+  }
+  cgRender();
+}
+// Everything the page shows, worked out from the lines and nothing else.
+function cgWork(d, from, to) {
+  const inP = c => { const x = cgDay(c.charged_at); return x >= from && x <= to; };
+  const all = {}; d.charges.forEach(c => { if (!c.transaction_id) return; const t = all[c.transaction_id] = all[c.transaction_id] || { pay: null, adj: 0, ref: 0, refAt: '', rs: '', c }; if (c.item_type === 'LABEL_PAYMENT') { t.pay = (t.pay || 0) + Number(c.amount); t.rs = c.refund_status || t.rs; } if (c.item_type === 'LABEL_SURCHARGE') t.adj += Number(c.amount); if (c.item_type === 'LABEL_REFUND') { t.ref += Number(c.amount); t.refAt = cgDay(c.charged_at); } });
+  const P = d.charges.filter(inP), pays = P.filter(c => c.item_type === 'LABEL_PAYMENT'), adj = P.filter(c => c.item_type === 'LABEL_SURCHARGE'), refs = P.filter(c => c.item_type === 'LABEL_REFUND');
+  const months = {}; const mo = k => months[k] = months[k] || { k, pay: 0, UPS: 0, USPS: 0, Other: 0, net: 0, tx: new Set() };
+  pays.forEach(c => { mo(cgDay(c.charged_at).slice(0, 7)).pay += cgC(c.amount); });
+  adj.forEach(c => { const m = mo(cgDay(c.charged_at).slice(0, 7)); m[cgCarrier(c.carrier)] += cgC(c.amount); m.net += cgC(c.amount); m.tx.add(c.transaction_id); });
+  const why = {}; adj.forEach(c => { const k = CG_WHY[c.reason] ? c.reason : 'other', w = why[k] = why[k] || { k, n: 0, UPS: 0, USPS: 0, Other: 0, net: 0 }; w.n++; w[cgCarrier(c.carrier)] += cgC(c.amount); w.net += cgC(c.amount); });
+  const ships = {}; adj.forEach(c => {
+    const l = d.byTx[c.transaction_id] || null, s = ships[c.transaction_id] = ships[c.transaction_id] || { tx: c.transaction_id, l, lines: [], added: 0, at: '' };
+    s.lines.push(c); s.added += cgC(c.amount); s.at = cgDay(c.charged_at) > s.at ? cgDay(c.charged_at) : s.at; });
+  const rows = Object.values(ships).map(s => {
+    const l = s.l || {}, t = all[s.tx], c0 = s.lines[0], paid = l.label_cost_paid != null ? Number(l.label_cost_paid) : t.pay;
+    const measured = s.lines.find(c => Number(c.billed_length) > 0), wl = s.lines.filter(c => Number(c.billed_weight) > 0).pop();
+    return Object.assign(s, { carrier: cgCarrier(c0.carrier || l.carrier), service: c0.service_level || l.service_name || '', order: l.order_number_raw || c0.order_number || '', sku: l.sku || '', paid, final: paid == null ? null : (cgC(paid) + cgC(t.adj)) / 100,
+      kind: !s.l ? 'none' : l.linked_sale_id ? 'sale' : l.order_number_raw ? 'order' : 'personal', entered: cgBox(c0.entered_length, c0.entered_width, c0.entered_height), measured: measured ? cgBox(measured.billed_length, measured.billed_width, measured.billed_height) : '',
+      ew: Number(c0.entered_weight) || null, bw: wl ? Number(wl.billed_weight) : null, check: s.lines.map(c => c.applied_how || '').find(h => /^CHECK/.test(h) || h === '') !== undefined });
+  }).sort((a, b) => b.at.localeCompare(a.at) || b.added - a.added);
+  // V2 against Shippo, every label Shippo has billed
+  const bad = [], first = d.charges.length ? d.charges[0].charged_at : ''; let ok = 0;
+  Object.entries(all).forEach(([tx, t]) => { if (t.pay == null) return; const l = d.byTx[tx]; if (!l) { if (cgC(t.pay) + cgC(t.adj) + cgC(t.ref) !== 0) bad.push([t.c.order_number || t.c.tracking_number || tx, 'not in V2']); return; }
+    if (cgC(l.label_cost) === cgC(t.pay) + cgC(t.adj)) ok++; else bad.push([l.order_number_raw || l.tracking_number || tx, '$' + Number(l.label_cost || 0).toFixed(2) + ' in V2, ' + '$' + ((cgC(t.pay) + cgC(t.adj)) / 100).toFixed(2) + ' at Shippo']); });
+  const waiting = d.labels.filter(l => ['VOIDED', 'REFUNDED'].includes(l.label_status) && Number(l.label_cost) > 0 && first && l.shippo_created_at >= first && !(all[l.transaction_id] || {}).ref)
+    .map(l => ({ order: l.order_number_raw || '', carrier: cgCarrier(l.carrier), day: cgDay(l.shippo_created_at), amount: Number(l.label_cost), done: l.label_status === 'REFUNDED' || (all[l.transaction_id] || {}).rs === 'SUCCESS' }));
+  // Boxes and items to look at: all dates, so a pattern shows even in a short period
+  const boxes = {}, its = {};
+  d.charges.filter(c => c.item_type === 'LABEL_SURCHARGE').forEach(c => { const l = d.byTx[c.transaction_id] || {};
+    if (Number(c.billed_length) > 0 && Number(c.amount) > 0) { const k = cgBox(c.entered_length, c.entered_width, c.entered_height) + '|' + cgBox(c.billed_length, c.billed_width, c.billed_height), b = boxes[k] = boxes[k] || { e: k.split('|')[0], m: k.split('|')[1], n: 0, amt: 0, skus: new Set() }; b.n++; b.amt += cgC(c.amount); if (l.sku) b.skus.add(l.sku); }
+    if (l.sku) { const i = its[l.sku] = its[l.sku] || { sku: l.sku, tx: new Set(), amt: 0, why: new Set(), m: null }; i.tx.add(c.transaction_id); i.amt += cgC(c.amount); i.why.add(CG_WHY[c.reason] || 'Other'); if (Number(c.billed_length) > 0) i.m = c; } });
+  const items = Object.values(its).map(i => { const it = d.items.find(x => x.sku === i.sku), u = it && d.usual.find(x => x.item_id === it.id);
+    const small = !!(u && i.m && [['length_in', 'billed_length'], ['width_in', 'billed_width'], ['height_in', 'billed_height']].some(([a, b]) => Math.ceil(Number(u[a])) < Number(i.m[b])));
+    return Object.assign(i, { name: it ? it.product_name : '', usual: u ? cgBox(u.length_in, u.width_in, u.height_in) : '', small }); }).filter(i => i.tx.size > 1 || i.small).sort((a, b) => b.amt - a.amt);
+  return { pays, adj, refs, months: Object.values(months).sort((a, b) => a.k.localeCompare(b.k)), why: Object.values(why).sort((a, b) => b.net - a.net), rows, ok, bad, waiting, boxes: Object.values(boxes).sort((a, b) => b.n - a.n || b.amt - a.amt), items };
+}
+function cgRender() {
+  if (!cgData) return;
+  const { from, to } = getRange(), v = cgView = cgWork(cgData, from, to), set = (id, h) => { document.getElementById(id).innerHTML = h; };
+  const net = cgSum(v.adj, c => c.amount), up = cgSum(v.adj.filter(c => c.amount > 0), c => c.amount), down = -cgSum(v.adj.filter(c => c.amount < 0), c => c.amount), paid = cgSum(v.pays, c => c.amount);
+  const pers = v.rows.filter(r => r.kind === 'personal'), persAmt = pers.reduce((s, r) => s + r.added, 0) / 100, ref = -cgSum(v.refs, c => c.amount), wait = cgSum(v.waiting, w => w.amount);
+  const kpi = (l, val, sub) => `<div class="kpi-card"><div class="kpi-label">${l}</div><div class="kpi-value">${val}</div><div class="kpi-delta neutral">${sub}</div></div>`;
+  const ships = n => n + (n === 1 ? ' shipment' : ' shipments');
+  set('cgKpis', kpi('Added after shipping', net === 0 ? '$0.00' : $$s(net), `${ships(v.rows.length)}: ${$$(up)} added, ${$$(down)} given back`)
+    + kpi('Share of label cost', paid > 0 ? (net / paid * 100).toFixed(1) + '%' : '—', `of ${$$(paid)} paid for labels in these dates`)
+    + kpi('Of that, personal shipments', persAmt === 0 ? '$0.00' : $$s(persAmt), `${ships(pers.length)} with no order, never on a sale`)
+    + kpi('Label refunds received', $$(ref), v.waiting.length ? `${$$(wait)} still to come (${v.waiting.length})` : 'None waiting'));
+  const done = cgData.runs.find(r => r.status === 'DONE'), lastBad = cgData.runs[0] && cgData.runs[0].status === 'FAILED', at = done && done.finished_at ? new Date(done.finished_at) : null, stale = !at || Date.now() - at > 48 * 3600e3;
+  const T = x => new Date(x).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const newest = cgData.runs.filter(r => r.status === 'DONE').reduce((m, r) => r.win_end > m ? r.win_end : m, '');
+  set('cgCheck', (v.bad.length ? `<div class="sc-err">⚠ ${v.bad.length} label${v.bad.length === 1 ? '' : 's'} in V2 do${v.bad.length === 1 ? 'es' : ''} not match Shippo: ${v.bad.slice(0, 8).map(b => escapeHtml(b[0]) + ' (' + escapeHtml(b[1]) + ')').join('; ')}${v.bad.length > 8 ? '…' : ''}</div>` : `<div class="val-pos">✓ V2 holds Shippo's final cost for all ${v.ok} labels</div>`)
+    + `<div class="${stale || lastBad ? 'sc-err' : 'sc-note'}">${at ? `Last read from Shippo ${T(at)} ET, with charges up to ${T(newest)} ET` : 'Shippo has not been read yet'}${lastBad ? '. The latest try failed' : ''}${stale && at ? '. That is more than two days ago' : ''}. Read every night. A carrier can take days or weeks to send a charge.</div>`);
+  const mName = k => YOY_MONTHS[+k.slice(5) - 1] + ' ' + k.slice(0, 4), tot = f => v.months.reduce((s, m) => s + f(m), 0), other = v.adj.some(c => cgCarrier(c.carrier) === 'Other');
+  const tb = (id, head, rows, foot) => `<div class="data-table-wrap"><table class="data-table" id="${id}"><thead><tr>${head.map(h => h[0] === '>' ? `<th ${cgR}>${h.slice(1)}</th>` : `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>${foot ? `<tfoot><tr>${foot}</tr></tfoot>` : ''}</table></div>`;
+  const td = x => `<td ${cgR}>${x}</td>`, tf = x => `<td ${cgR}><b>${x}</b></td>`;
+  set('cgMonths', cgHead('By month charged') + (!v.months.length ? '<div class="sc-empty">Shippo billed nothing in these dates.</div>' : tb('cgMonthT', ['Month', '>Paid for labels', '>UPS added', '>USPS added', ...(other ? ['>Other added'] : []), '>Net added', '>Shipments'],
+    v.months.map(m => `<tr><td>${mName(m.k)}</td>${td($$(m.pay / 100))}${td(cgAdd(m.UPS / 100))}${td(cgAdd(m.USPS / 100))}${other ? td(cgAdd(m.Other / 100)) : ''}${td(cgAdd(m.net / 100))}${td(m.tx.size)}</tr>`).join(''),
+    `<td><b>Total</b></td>${tf($$(paid))}${tf(cgAdd(tot(m => m.UPS) / 100))}${tf(cgAdd(tot(m => m.USPS) / 100))}${other ? tf(cgAdd(tot(m => m.Other) / 100)) : ''}${tf(cgAdd(net))}${tf(v.rows.length)}`)));
+  const none = '<div class="sc-empty">No carrier changed a price in these dates.</div>';
+  set('cgWhy', cgHead('Why') + (!v.why.length ? none : tb('cgWhyT', ['Reason', '>Times', '>UPS', '>USPS', ...(other ? ['>Other'] : []), '>Net added'], v.why.map(w => `<tr><td>${CG_WHY[w.k]}</td>${td(w.n)}${td(cgAdd(w.UPS / 100))}${td(cgAdd(w.USPS / 100))}${other ? td(cgAdd(w.Other / 100)) : ''}${td(cgAdd(w.net / 100))}</tr>`).join(''))));
+  const kinds = { sale: '', order: 'Order with no sale in V2', personal: 'Personal', none: 'Label not in V2' };
+  set('cgShip', cgHead('Every shipment') + (!v.rows.length ? none : tb('cgShipT', ['Charged', 'Order', 'SKU', 'Carrier', 'Why', '>Paid', '>Added', '>Final cost', 'Box → measured', 'Weight → billed'],
+    v.rows.map(r => `<tr><td style="white-space:nowrap;">${r.at}</td><td>${escapeHtml(r.order || '—')}${kinds[r.kind] ? `<div class="sc-note">${kinds[r.kind]}</div>` : ''}${r.check ? '<div class="sc-err">Check this one</div>' : ''}</td><td>${escapeHtml(r.sku || '—')}</td><td>${escapeHtml(r.carrier + ' ' + r.service)}</td>`
+      + `<td style="white-space:nowrap;">${r.lines.map(c => `<div title="${escapeHtml(c.description || '')}">${CG_WHY[c.reason] || 'Other'}${r.lines.length > 1 ? ' ' + $$s(c.amount) : ''}</div>`).join('')}</td>${td(r.paid == null ? '—' : $$(r.paid))}${td(cgAdd(r.added / 100))}${td(r.final == null ? '—' : $$(r.final))}`
+      + `<td style="white-space:nowrap;">${r.measured ? `${escapeHtml(r.entered || '—')} → <b>${escapeHtml(r.measured)}</b>` : escapeHtml(r.entered || '—')}</td><td style="white-space:nowrap;">${r.ew == null ? '—' : r.ew + ' lb'}${r.bw ? ` → <b>${r.bw} lb</b>` : ''}${r.measured && r.bw ? '<div class="sc-note">from the box size</div>' : ''}</td></tr>`).join(''),
+    `<td colspan="6"><b>Total</b></td>${tf(cgAdd(net))}<td colspan="3"></td>`)));
+  set('cgBoxes', cgHead('Boxes and items to check (all dates)') + (!v.boxes.length && !v.items.length ? '<div class="sc-empty">Nothing repeats.</div>' :
+    (v.boxes.length ? tb('cgBoxT', ['Box entered', 'Carrier measured', '>Times', '>Added', 'SKUs'], v.boxes.map(b => `<tr><td>${escapeHtml(b.e || '—')}</td><td><b>${escapeHtml(b.m)}</b></td>${td(b.n)}${td(cgAdd(b.amt / 100))}<td style="white-space:normal;">${escapeHtml([...b.skus].join(', ') || '—')}</td></tr>`).join('')) : '')
+    + (v.items.length ? '<div style="height:14px;"></div>' + tb('cgItemT', ['Item charged more than once', '>Shipments', '>Added', 'Why', "V2's usual box"], v.items.map(i => `<tr><td>${escapeHtml(i.sku)}<div class="sc-note">${escapeHtml(i.name || '')}</div></td>${td(i.tx.size)}${td(cgAdd(i.amt / 100))}<td style="white-space:normal;">${escapeHtml([...i.why].join(', '))}</td><td>${escapeHtml(i.usual || 'Not set')}${i.small ? '<div class="sc-err">Smaller than the carrier measured: update it in V2</div>' : ''}</td></tr>`).join('')) : '')
+    + '<div class="sc-note" style="margin-top:8px;">UPS rounds each side up to the next whole inch. Past a certain size a box is billed by its size, not its weight, so one inch can cost several dollars.</div>'));
+  const rr = v.refs.map(c => { const l = cgData.byTx[c.transaction_id] || {}; return [l.order_number_raw || c.order_number || '—', cgCarrier(c.carrier), cgDay(c.charged_at), $$(-c.amount), 'Received']; }).reverse(), ww = v.waiting.map(w => [w.order || '—', w.carrier, w.day, $$(w.amount), w.done ? 'Approved, credit not listed yet' : 'Waiting for the carrier']);
+  set('cgRef', cgHead('Label refunds') + (!rr.length && !ww.length ? '<div class="sc-empty">None in these dates.</div>' : tb('cgRefT', ['Order', 'Carrier', 'Date', '>Amount', 'Status'], ww.concat(rr).map(r => `<tr><td>${escapeHtml(r[0])}</td><td>${r[1]}</td><td>${r[2]}</td>${td(r[3])}<td>${r[4]}</td></tr>`).join('')) + '<div class="sc-note" style="margin-top:8px;">Waiting ones are always listed, dated by the day the label was bought. Received ones are dated by the day of the credit.</div>'));
+}
+function exportCarrierCharges() {
+  if (!cgView) return;
+  const v = cgView, wb = XLSX.utils.book_new(), add = (n, a) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(a), n);
+  add('By month', [['Month', 'Paid for labels', 'UPS added', 'USPS added', 'Other added', 'Net added', 'Shipments'], ...v.months.map(m => [m.k, m.pay / 100, m.UPS / 100, m.USPS / 100, m.Other / 100, m.net / 100, m.tx.size])]);
+  add('Charges', [['Charged', 'Order', 'SKU', 'Kind', 'Carrier', 'Service', 'Why', "Carrier's words", 'Added', 'Label paid', 'Label final cost', 'Box entered', 'Box measured', 'Weight entered (lb)', 'Weight billed (lb)'],
+    ...v.rows.flatMap(r => r.lines.map(c => [cgDay(c.charged_at), r.order, r.sku, { sale: 'Sale', order: 'Order with no sale', personal: 'Personal', none: 'Label not in V2' }[r.kind], r.carrier, r.service, CG_WHY[c.reason] || 'Other', c.description || '', Number(c.amount), r.paid, r.final, r.entered, r.measured, r.ew, r.bw]))]);
+  add('Refunds', [['Order', 'Carrier', 'Date', 'Amount', 'Status'], ...v.refs.map(c => [(cgData.byTx[c.transaction_id] || {}).order_number_raw || c.order_number || '', cgCarrier(c.carrier), cgDay(c.charged_at), -Number(c.amount), 'Received']), ...v.waiting.map(w => [w.order, w.carrier, w.day, w.amount, w.done ? 'Approved, credit not listed yet' : 'Waiting for the carrier'])]);
+  add('About', [['Dates', getRange().from + ' to ' + getRange().to + ' (day the carrier charged, Eastern time)'], ['Source', "Shippo's billing lines, read every night"], ['Added', 'Above zero = we paid more than the label price; below zero = money given back']]);
+  XLSX.writeFile(wb, 'CCD_Carrier_Charges_' + getRange().from + '_' + getRange().to + '.xlsx');
+}
+
 async function loadWayfairAging() {
   const wrap = document.getElementById('wagTableWrap');
   if (!wrap) return;
